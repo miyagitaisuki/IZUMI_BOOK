@@ -1,0 +1,25 @@
+name: IZUMI_BOOK CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: python -m pip install -e ".[dev]"
+      - name: Public repo guardrails
+        run: python scripts/check_public_guardrails.py
+      - name: Run pytest
+        run: pytest -q
+      - name: CLI smoke test (sample build + QC)
+        run: |
+          python examples/sample_lesson/build_sample_lesson.py --out /tmp/izumi_sample.docx --contracts-dir /tmp/izumi_contracts
+          python -m izumi_book qc /tmp/izumi_sample.docx --require-brand "IZUMI BOOK"

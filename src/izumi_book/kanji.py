@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""Kanji card and vocabulary box helpers for IZUMI BOOK."""
+from __future__ import annotations
+
+import re
+
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+
+from .builder import (
+    BLUE,
+    BLUE_DARK,
+    BLUE_LIGHT,
+    GREY,
+    WARNINGS,
+    _clear,
+    cell_borders,
+    cell_margins,
+    gap,
+    grid_table,
+    para,
+    placeholder,
+    set_col_widths,
+    shade,
+    table_no_borders,
+)
+
+KANJI_PER_LESSON = 5
+WRITE_BOXES = 6
+WRITE_BOX_W = 1.45
+WRITE_BOX_H = 2.4
+KANJI_CELL_PT = 48
+
+_VN_OR_SPACE_RE = re.compile(r"[a-zA-ZÀ-ỹ\s]")
+
+
+def _validate_kanji_tuples(rows, context: str) -> None:
+    for item in rows:
+        if not isinstance(item, (tuple, list)) or len(item) != 3:
+            WARNINGS.append(f"{context}: mỗi mục phải là tuple 3 phần tử (từ, cách đọc, nghĩa), nhận: {item!r}")
+            continue
+        word, reading, meaning = item
+        if _VN_OR_SPACE_RE.search(str(reading)):
+            WARNINGS.append(
+                f"{context}: phần tử thứ 2 (cách đọc) chứa ký tự Latin/khoảng trắng (có thể nhầm nghĩa tiếng Việt): {reading!r} cho từ {word!r}"
+            )
+
+
+def kanji_intro(doc):
+    para(
+        doc,
+        "GT_Note",
+        "Mỗi chữ Hán gồm chữ mẫu, nghĩa Hán-Việt/tiếng Việt, âm On (Katakana), âm Kun (Hiragana), ô luyện viết và bảng từ ghép tiêu biểu.",
+        color=GREY,
+    )
+
+
+def kanji_entry(doc, kanji, meaning, on, kun, compounds, pic_code=None, pic_desc=None):
+    if len(kanji) != 1:
+        raise ValueError(f"kanji_entry cần đúng 1 chữ, nhận: {kanji!r}")
+    if compounds:
+        _validate_kanji_tuples(compounds, f"kanji_entry({kanji})")
+    widths = [2.6, 4.4] + [WRITE_BOX_W] * WRITE_BOXES
+    t = doc.add_table(rows=1, cols=len(widths))
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table_no_borders(t)
+    set_col_widths(t, widths)
+    a = t.cell(0, 0)
+    _clear(a)
+    shade(a, BLUE_LIGHT)
+    cell_borders(a, top=(12, BLUE), bottom=(12, BLUE), left=(12, BLUE), right=(6, BLUE))
+    cell_margins(a, 60, 60, 80, 80)
+    pk = para(a, "GT_TableText", kanji, size=KANJI_CELL_PT, color=BLUE_DARK, check=False)
+    pk.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    b = t.cell(0, 1)
+    _clear(b)
+    cell_borders(b, top=(12, BLUE), bottom=(12, BLUE), right=(6, BLUE))
+    cell_margins(b, 60, 60, 120, 80)
+    para(b, "GT_TableHead", meaning, check=False)
+    if on:
+        para(b, "GT_TableText", f"Âm On: {on}", check=False)
+    if kun:
+        para(b, "GT_TableText", f"Âm Kun: {kun}", check=False)
+    for i in range(WRITE_BOXES):
+        c = t.cell(0, 2 + i)
+        _clear(c)
+        cell_borders(c, top=(8, BLUE), bottom=(8, BLUE), left=(4, "9DB7D9"), right=(4, "9DB7D9"))
+        cell_margins(c, 0, 0, 0, 0)
+        tc_pr = c._tc.get_or_add_tcPr()
+        va = OxmlElement("w:vAlign")
+        va.set(qn("w:val"), "center")
+        tc_pr.append(va)
+    tr_pr = t.rows[0]._tr.get_or_add_trPr()
+    h = OxmlElement("w:trHeight")
+    h.set(qn("w:val"), str(int(WRITE_BOX_H * 567)))
+    h.set(qn("w:hRule"), "atLeast")
+    tr_pr.append(h)
+    gap(doc, 4)
+    if pic_code:
+        placeholder(
+            doc,
+            pic_code,
+            pic_desc or f"Minh họa cho chữ {kanji}; phong cách theo trang Nhân vật.",
+            height_cm=2.6,
+            width=8.0,
+        )
+    if compounds:
+        grid_table(doc, ["Từ", "Cách đọc", "Nghĩa"], [list(c) for c in compounds], [4.6, 5.0, 7.1])
+    return t
+
+
+def kanji_vocab_box(doc, rows):
+    _validate_kanji_tuples(rows, "kanji_vocab_box")
+    para(doc, "GT_SubHead", "Từ vựng của bài", color="C8102E")
+    return grid_table(doc, ["Từ", "Cách đọc", "Nghĩa"], [list(r) for r in rows], [4.6, 5.0, 7.1])

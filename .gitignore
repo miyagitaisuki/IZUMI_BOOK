@@ -1,0 +1,44 @@
+# Local-only proprietary & copyrighted directories
+booklets/
+sources/
+dist/
+assets/
+archive/
+local_docs/
+
+# Binary / textbook / media deliverables
+*.docx
+*.pdf
+*.mp3
+*.wav
+*.zip
+*.7z
+*.rar
+*.crdownload
+*.webp
+*.psd
+*.blend
+*.db
+*.sqlite
+
+# Python & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+tmp/
+scratch/
+*.tmp
+*.bak
+
+# Secrets & OS
+.env
+.env.*
+.DS_Store
+Thumbs.db
