@@ -8,8 +8,16 @@ Tài liệu này là **Single Source of Truth** hợp nhất toàn bộ quy chu�
 - **Khổ trang A4 đối xứng (`w:mirrorMargins`):** Lề trong `2.4 cm`, lề ngoài `1.9 cm`, trên/dưới `2.0 cm`, vùng nội dung rộng `16.7 cm`.
 - **Real Word Ruby (`<w:ruby>`):** Tỉ lệ `66%` chữ gốc, tối thiểu `8 pt` (`16 hps`), căn giữa.
 
-### Token thiết kế & khoảng cách
+### Token thiết kế & khoảng cách (Style v2 — Google Gradient 60/30/10)
 - Font, màu, cỡ chữ, khoảng cách và độ rộng cột chỉ khai báo trong `src/izumi_book/design.py`. Không hard-code lại trong script từng cuốn.
+- **Tỷ lệ 60/30/10:** 60% nền trắng (`#FFFFFF`), 30% nền pastel nhẹ (5–8%) cho khối sư phạm, 10% màu nhấn đậm chuẩn WCAG AAA (≥ 7:1 trên trắng) & gradient Gemini:
+  - Xanh dương (cấu trúc / ngữ pháp / hội thoại): `BLUE_DARK = #174EA6`, pastel `BLUE_LIGHT = #E8F0FE`.
+  - Đỏ (số mục / audio / cảnh báo): `RED = #A50E0E`, pastel `RED_WASH = #FCEFED`.
+  - Vàng hổ phách (ghi chú biểu hiện / mẹo): `AMBER_DARK = #7C4A03`, pastel `AMBER_WASH = #FEF7E0`.
+  - Xanh lá (mục tiêu Can-do / chữ Hán / đọc / văn hóa): `GREEN_DARK = #0D5A2A` (đạt chuẩn AAA trên trắng), pastel `GREEN_WASH = #E6F4EA`.
+  - **Gradient Gemini (DrawingML `<a:gradFill>` thuần XML):** `GRADIENT_GEMINI = (#4285F4 → #9B72CB → #D96570)` dùng cho dải đầu bài & tai `課 1..8`; `GRADIENT_BLUE_WHITE = (#174EA6 → #4285F4 → #FFFFFF)` dùng cho gạch chân `GT_Section`.
+  - **Thẻ Hán tự:** Ô luyện viết khóa vuông 1:1 chính xác `1.4 × 1.4 cm` (`KANJI_BOX_CM = 1.4`, `w:trHeight w:hRule="exact"`, 6 ô/hàng); bảng `compounds` đồng bộ pastel xanh lá.
+  - **Tương thích ngược:** `compose.py` và `qc.py` vẫn nhận diện các fill `LEGACY_*` (`#C8102E`, `#1F5FAD`, `#E3EEF9`, `#F4F8FC`).
 - Không tạo khoảng cách bằng đoạn rỗng: `layout.apply_layout` (chạy trong `postprocess.save_docx`) xóa đoạn rỗng và tự đặt khoảng đệm quanh bảng. Luôn lưu file qua `save_docx`.
 - Đường kẻ của `GT_LessonTitle` và `GT_Section` thuộc về style; không gọi thêm `_p_border` cho tiêu đề.
 - Chữ Nhật không in nghiêng; chú thích hình dùng `GT_Caption`.

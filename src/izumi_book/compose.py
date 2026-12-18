@@ -33,12 +33,25 @@ from .design import (
     COLUMNS_KANJI_CARD,
     COLUMNS_TOC,
     CONTENT_W,
+    GRADIENT_GEMINI,
+    GREEN_DARK,
+    GREEN_WASH,
     GREY,
     HAIRLINE,
+    KANJI_BOX_CM,
+    LEGACY_BLUE,
+    LEGACY_BLUE_LIGHT,
+    LEGACY_PLACEHOLDER_FILL,
+    LEGACY_RED,
     PLACEHOLDER_FILL,
     RED,
     TABLE_COLUMNS,
 )
+
+_BANNER_LEFT = {RED, LEGACY_RED}
+_BANNER_RIGHT = {BLUE, BLUE_DARK, LEGACY_BLUE}
+_LIGHT_FILLS = {BLUE_LIGHT, LEGACY_BLUE_LIGHT, GREEN_WASH}
+_PH_FILLS = {PLACEHOLDER_FILL, LEGACY_PLACEHOLDER_FILL}
 from .postprocess import save_docx
 
 _LESSON_RE = re.compile(r"第\s*(\d{1,2})\s*課")
@@ -156,12 +169,12 @@ def classify_table(block: dict) -> str:
     first = rows[0]
     fills = [c.get("fill") for c in first]
     if len(rows) == 1:
-        if fills == [RED, BLUE]:
+        if len(fills) == 2 and fills[0] in _BANNER_LEFT and fills[1] in _BANNER_RIGHT:
             return "banner"
         if len(first) == 1:
-            if fills[0] == PLACEHOLDER_FILL:
+            if fills[0] in _PH_FILLS:
                 return "placeholder"
-            if fills[0] == BLUE_LIGHT:
+            if fills[0] in _LIGHT_FILLS:
                 return "pattern"
             paras = _cell_paras(first[0])
             styles = {p.get("style") for p in paras}
@@ -170,9 +183,9 @@ def classify_table(block: dict) -> str:
             if "GT_Reading" in styles or "GT_SubHead" in styles or _is_japanese_passage(paras):
                 return "reading"
             return "note"
-        if fills[0] == BLUE_LIGHT and len(_strip_ruby(_cell_text(first[0]))) == 1:
+        if fills[0] in _LIGHT_FILLS and len(_strip_ruby(_cell_text(first[0]))) == 1:
             return "kanji"
-        if len(first) == 2 and fills == [None, PLACEHOLDER_FILL]:
+        if len(first) == 2 and fills[0] is None and fills[1] in _PH_FILLS:
             return "audio" if "[QR" in _cell_text(first[1]) else "culture"
     return "data"
 
@@ -188,9 +201,10 @@ def _new_table(doc, rows: int, widths):
 
 
 def _render_banner(doc, block):
+    gb.gradient_bar(doc, CONTENT_W, height_pt=4.5, colors=GRADIENT_GEMINI)
     left, right = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_BANNER)
-    for cell, data, fill in ((t.cell(0, 0), left, RED), (t.cell(0, 1), right, BLUE)):
+    for cell, data, fill in ((t.cell(0, 0), left, RED), (t.cell(0, 1), right, BLUE_DARK)):
         gb._clear(cell)
         gb.cell_margins(cell, 80, 80, 160, 160)
         _valign(cell)
@@ -270,28 +284,31 @@ def _render_kanji(doc, block):
         head = COLUMNS_KANJI_CARD[0]
         widths = (head,) + ((CONTENT_W - head) / (len(cells) - 1),) * (len(cells) - 1)
     t = _new_table(doc, 1, widths)
-    heavy, light = (12, BLUE), (4, HAIRLINE)
+    heavy, light = (8, GREEN_DARK), (4, HAIRLINE)
     a = t.cell(0, 0)
     gb._clear(a)
-    p = gb.para(a, "GT_TableText", _cell_text(cells[0]), size=48, color=BLUE_DARK, check=False)
+    p = gb.para(a, "GT_TableText", _cell_text(cells[0]), size=44, color=GREEN_DARK, check=False)
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    gb.shade(a, BLUE_LIGHT)
-    gb.cell_borders(a, top=heavy, bottom=heavy, left=heavy, right=(6, BLUE))
-    gb.cell_margins(a, 60, 60, 80, 80)
+    gb.shade(a, GREEN_WASH)
+    gb.cell_borders(a, top=heavy, bottom=heavy, left=(18, GREEN_DARK), right=light)
+    gb.cell_margins(a, 40, 40, 60, 60)
     b = t.cell(0, 1)
     gb._clear(b)
     for i, blk in enumerate(_cell_paras(cells[1])):
-        gb.para(b, "GT_TableHead" if i == 0 else "GT_TableText", blk["text"], check=False)
-    gb.cell_borders(b, top=heavy, bottom=heavy, right=(6, BLUE) if n_boxes else heavy)
-    gb.cell_margins(b, 60, 60, 120, 80)
+        gb.para(b, "GT_TableHead" if i == 0 else "GT_TableText", blk["text"], color=GREEN_DARK if i == 0 else None, check=False)
+    gb.cell_borders(b, top=heavy, bottom=heavy, right=light if n_boxes else heavy)
+    gb.cell_margins(b, 40, 40, 100, 60)
     if not n_boxes:
         _valign(b)
     for i in range(n_boxes):
         c = t.cell(0, 2 + i)
         _fill_cell(c, cells[2 + i])
-        gb.cell_borders(c, top=heavy, bottom=heavy, right=heavy if i == n_boxes - 1 else light)
+        gb.cell_borders(c, top=heavy, bottom=heavy, left=light, right=heavy if i == n_boxes - 1 else light)
         gb.cell_margins(c, 0, 0, 0, 0)
-    _min_height(t.rows[0], 2.4)
+    h = OxmlElement("w:trHeight")
+    h.set(qn("w:val"), str(round(KANJI_BOX_CM * 567)))
+    h.set(qn("w:hRule"), "exact")
+    t.rows[0]._tr.get_or_add_trPr().append(h)
 
 
 def _render_culture(doc, block):
@@ -366,7 +383,7 @@ def _render_data(doc, block):
     rows = block["rows"]
     ncols = max(sum(c.get("span", 1) for c in r) for r in rows)
     fills = [c.get("fill") for c in rows[0] if _cell_text(c)]
-    header = len(rows) > 1 and ncols > 1 and bool(fills) and all(f == BLUE_LIGHT for f in fills)
+    header = len(rows) > 1 and ncols > 1 and bool(fills) and all(f in _LIGHT_FILLS for f in fills)
     toc = not header and ncols == 3 and bool(_LESSON_RE.search(_strip_ruby(_cell_text(rows[0][0]))))
     t = _new_table(doc, len(rows), COLUMNS_TOC if toc else column_widths(block, ncols))
     # First column reads as a row label only when it is short; full sentences stay regular.
