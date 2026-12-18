@@ -33,3 +33,20 @@ def test_negative_bare_kanji_and_float_margins(tmp_path):
     gb.cell_margins(t.cell(0, 0), top=0.15)  # float cm bug -> warning
     assert any("thiếu furigana" in w for w in gb.WARNINGS)
     assert any("float < 5.0" in w for w in gb.WARNINGS)
+
+
+def test_qc_cli_ingests_builder_warnings_sidecar(tmp_path, capsys):
+    from izumi_book.cli import main
+
+    out_docx = tmp_path / "sample.docx"
+    _, warnings = build_sample(out_docx)
+    assert warnings == []
+    # No sidecar yet -> clean PASS.
+    assert main(["qc", str(out_docx)]) == 0
+    # Write a sidecar with one warning -> QC must ingest it and FAIL.
+    (tmp_path / "build_warnings.json").write_text(
+        __import__("json").dumps(["[Bài 1] cảnh báo thử"], ensure_ascii=False), encoding="utf-8"
+    )
+    assert main(["qc", str(out_docx)]) == 1
+    out = capsys.readouterr().out
+    assert "cảnh báo thử" in out
