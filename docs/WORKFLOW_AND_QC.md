@@ -36,11 +36,11 @@ Sửa nội dung sau Pass 3 thì chạy lại Pass 3. Sửa đáp án hoặc ki�
 - `action` phải là việc quan sát được. "Hiểu", "nắm được" chưa đủ.
 - Từ vựng, ngữ pháp và chữ Hán là **năng lực nền**, không phải mục tiêu. "Dùng được mẫu N は N です" cần viết lại thành việc người học làm được nhờ mẫu đó.
 - Bốn mục tiêu của một bài nên có ít nhất hai loại `skill_type`.
-- Chuẩn vẫn là **4 mục tiêu và 5 chữ Hán mỗi bài**. Schema không còn chặn số lượng để nhận được sách hiện có; người làm Pass 1 phải đếm, cho đến khi `izumi-book qc` tự kiểm (Chặng 2: mặc định cảnh báo, `--strict` báo lỗi).
+- Chuẩn vẫn là **4 mục tiêu và 5 chữ Hán mỗi bài**. Schema không còn chặn số lượng để nhận được sách hiện có; `izumi-book preflight` đếm thay: mặc định cảnh báo, `--strict` báo lỗi.
 
 ## 4. Cấu hình phát hành
 
-Hai file dưới đây là mẫu đã chốt. Engine bắt đầu đọc chúng ở Chặng 2.
+Lệnh `izumi-book publish` đọc hai file dưới đây. Ví dụ chạy được và các lệnh: `examples/sample_publication/README.md`.
 
 ### `book_publication.yaml` — dựng bản nào
 

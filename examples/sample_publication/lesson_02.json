@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0.0",
+  "brand": "IZUMI BOOK",
+  "booklet_no": 1,
+  "lesson_no": 2,
+  "jlpt_level": "N5",
+  "title_jp": "わたしのいっしゅうかん",
+  "title_vn": "Một tuần của tôi",
+  "can_do_goals": [
+    "Có thể nói hôm nay là thứ mấy.",
+    "Có thể hỏi bạn làm gì vào từng ngày trong tuần.",
+    "Có thể đọc một thời khóa biểu đơn giản.",
+    "Có thể viết lịch một tuần của mình."
+  ],
+  "characters": [
+    {
+      "id": "NV-01",
+      "name": "ミン",
+      "voice_profile": "Nam trẻ, nói chậm rõ (AivisSpeech)",
+      "studio_host_bridge": "Izumi"
+    },
+    {
+      "id": "NV-02",
+      "name": "ゆい",
+      "voice_profile": "Nữ trẻ, tự nhiên (AivisSpeech)",
+      "studio_host_bridge": "Hana"
+    }
+  ],
+  "dialogues": [
+    {
+      "scene_id": "2-01",
+      "title": "Hẹn nhau học nhóm",
+      "audio_track": "2-01",
+      "lines": [
+        {
+          "speaker": "ゆい",
+          "text_ruby": "ミンさん、今日{きょう}は何曜日{なんようび}ですか。"
+        },
+        {
+          "speaker": "ミン",
+          "text_ruby": "火曜日{かようび}です。"
+        },
+        {
+          "speaker": "ゆい",
+          "text_ruby": "じゃあ、木曜日{もくようび}に図書館{としょかん}で勉強{べんきょう}しませんか。"
+        },
+        {
+          "speaker": "ミン",
+          "text_ruby": "いいですね。行{い}きます。"
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "group": "Danh từ",
+      "word_ruby": "月曜日{げつようび}",
+      "meaning": "thứ hai",
+      "note": ""
+    },
+    {
+      "group": "Danh từ",
+      "word_ruby": "火曜日{かようび}",
+      "meaning": "thứ ba",
+      "note": ""
+    },
+    {
+      "group": "Danh từ",
+      "word_ruby": "休{やす}み",
+      "meaning": "ngày nghỉ",
+      "note": ""
+    },
+    {
+      "group": "Động từ",
+      "word_ruby": "行{い}きます",
+      "meaning": "đi",
+      "note": "＊"
+    },
+    {
+      "group": "Động từ",
+      "word_ruby": "勉強{べんきょう}します",
+      "meaning": "học",
+      "note": ""
+    }
+  ],
+  "grammar_points": [
+    {
+      "title": "1.　N に V ます　　Làm gì vào lúc nào",
+      "pattern": "N に V ます。",
+      "explanation": "Đặt に sau thứ trong tuần để nói việc làm vào ngày đó.",
+      "examples": [
+        "月曜日{げつようび}に大学{だいがく}へ行{い}きます。",
+        "土曜日{どようび}に勉強{べんきょう}します。"
+      ]
+    }
+  ],
+  "kanji": [
+    {
+      "char": "月",
+      "meaning": "NGUYỆT (tháng, mặt trăng)",
+      "on": "ゲツ・ガツ",
+      "kun": "つき",
+      "compounds": [
+        [
+          "月曜日{げつようび}",
+          "げつようび",
+          "thứ hai"
+        ]
+      ]
+    },
+    {
+      "char": "火",
+      "meaning": "HỎA (lửa)",
+      "on": "カ",
+      "kun": "ひ",
+      "compounds": [
+        [
+          "火曜日{かようび}",
+          "かようび",
+          "thứ ba"
+        ]
+      ]
+    },
+    {
+      "char": "水",
+      "meaning": "THỦY (nước)",
+      "on": "スイ",
+      "kun": "みず",
+      "compounds": [
+        [
+          "水曜日{すいようび}",
+          "すいようび",
+          "thứ tư"
+        ]
+      ]
+    },
+    {
+      "char": "木",
+      "meaning": "MỘC (cây)",
+      "on": "モク・ボク",
+      "kun": "き",
+      "compounds": [
+        [
+          "木曜日{もくようび}",
+          "もくようび",
+          "thứ năm"
+        ]
+      ]
+    },
+    {
+      "char": "金",
+      "meaning": "KIM (vàng, tiền)",
+      "on": "キン",
+      "kun": "かね",
+      "compounds": [
+        [
+          "金曜日{きんようび}",
+          "きんようび",
+          "thứ sáu"
+        ]
+      ]
+    }
+  ],
+  "reading": {
+    "title": "リーさんの一週間{いっしゅうかん}",
+    "passage_ruby": "リーさんは学生{がくせい}です。月曜日{げつようび}に大学{だいがく}へ行{い}きます。水曜日{すいようび}に図書館{としょかん}で本{ほん}を読{よ}みます。休{やす}みは日曜日{にちようび}です。",
+    "questions": [
+      "リーさんは水曜日{すいようび}に何{なに}をしますか。",
+      "休{やす}みはいつですか。"
+    ],
+    "question_items": [
+      {
+        "question": "リーさんは水曜日{すいようび}に何{なに}をしますか。",
+        "answer": "図書館{としょかん}で本{ほん}を読{よ}みます。",
+        "answer_lines": 1
+      },
+      {
+        "question": "休{やす}みはいつですか。",
+        "answer": "日曜日{にちようび}です。",
+        "answer_lines": 1
+      }
+    ]
+  },
+  "exercises": [
+    {
+      "section": 5,
+      "code": "A",
+      "level": 2,
+      "prompt": "Xem lịch rồi trả lời.",
+      "table": {
+        "header": [
+          "Thứ",
+          "Việc"
+        ],
+        "rows": [
+          [
+            "金曜日{きんようび}",
+            "としょかん"
+          ],
+          [
+            "土曜日{どようび}",
+            "やすみ"
+          ]
+        ]
+      },
+      "table_position": "before_items",
+      "items": [
+        {
+          "question": "金曜日{きんようび}にどこへ行{い}きますか。",
+          "answer": "図書館{としょかん}へ行{い}きます。",
+          "audio_ref": "2-02",
+          "answer_lines": 1
+        }
+      ]
+    }
+  ],
+  "audio_manifest": {
+    "engine": "aivis",
+    "tracks": [
+      {
+        "track_id": "2-01",
+        "title": "Hội thoại: Hẹn nhau học nhóm"
+      },
+      {
+        "track_id": "2-02"
+      }
+    ]
+  },
+  "illustration_cues": [
+    {
+      "code": "2-01",
+      "description": "Yui chỉ vào tờ lịch, Min nhìn theo.",
+      "alt_text": "Hai bạn đứng trước một tờ lịch tuần.",
+      "placement": "opening",
+      "language": "ja"
+    }
+  ],
+  "qbank_scope": {
+    "vocab_items": [
+      "月曜日",
+      "火曜日",
+      "休み",
+      "行きます",
+      "勉強します"
+    ],
+    "grammar_points": [
+      "N に V ます"
+    ],
+    "kanji_list": [
+      "月",
+      "火",
+      "水",
+      "木",
+      "金"
+    ]
+  },
+  "writing": {
+    "prompt": "Viết lịch một tuần của bạn.",
+    "lines": 3
+  },
+  "culture_note": {
+    "title": "Tên các ngày trong tuần",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": [
+          {
+            "text": "Mẹo nhớ: ",
+            "tone": "alert"
+          },
+          {
+            "text": "tên các ngày gắn với mặt trời, mặt trăng và năm hành tinh."
+          }
+        ]
+      },
+      {
+        "type": "table",
+        "table": {
+          "header": [
+            "Ngày",
+            "Gắn với"
+          ],
+          "rows": [
+            [
+              "日曜日{にちようび}",
+              "Mặt trời"
+            ],
+            [
+              "月曜日{げつようび}",
+              "Mặt trăng"
+            ]
+          ]
+        }
+      }
+    ]
+  }
+}

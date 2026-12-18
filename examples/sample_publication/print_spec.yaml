@@ -1,0 +1,6 @@
+# Chỉ chứa yêu cầu của nhà in. Khổ giấy, lề, font đã có trong engine, không khai báo lại.
+bleed_mm: 3
+crop_marks: true
+binding: perfect
+color_mode: cmyk
+page_count_multiple: 4

@@ -46,8 +46,9 @@ def export_studio_manifest(contract: dict[str, Any], out_path: str | Path) -> Pa
         "audio_engine": ALLOWED_AUDIO_ENGINE,
         "studio_hosts": ["Izumi", "Hana", "Fumi"],
         "art_direction": "Lemo-Opuscar",
-        "tracks": contract["audio_manifest"]["tracks"],
-        "illustration_cues": contract["illustration_cues"],
+        # Optional in the contract since 2026-12, still always present for the consumer.
+        "tracks": [{**t, "title": t.get("title", "")} for t in contract["audio_manifest"]["tracks"]],
+        "illustration_cues": [{**c, "ratio": c.get("ratio", "")} for c in contract["illustration_cues"]],
         "dialogues": contract["dialogues"],
     }
     out = Path(out_path)

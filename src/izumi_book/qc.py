@@ -22,7 +22,20 @@ BANNED_LINGUISTIC_TERMS = (
     "話し手",
 )
 
-_UNPARSED_RUBY_RE = re.compile(r"[一-龯々〆ヶ]+\{[^}]+\}")
+# Any Japanese character followed by a brace: also catches kana{...}, empty and unclosed readings.
+# The other branches: a kana reading after any other character (digit, letter, %, rare kanji), after a space,
+# or in full-width braces. A choice such as {は・が} on its own is not a reading.
+_JP = "ぁ-ヿ一-龯々〆ヶ"
+_KANA = "ぁ-ゖァ-ヺ"
+_UNPARSED_RUBY_RE = re.compile(
+    rf"(?<![{_JP}])[{_JP}]+\{{[^}}\s]*\}}?"
+    rf"|[^\s{{}}（(／/、・:：]\{{[^{{}}]*[{_KANA}][^{{}}]*\}}"
+    rf"|[{_JP}\d]\s+\{{[^{{}}・]*[{_KANA}][^{{}}・]*\}}"
+    r"|(?<![A-Za-z])[A-Z0-9Ａ-Ｚ０-９％℃]+\s+\{[^{}]*[ぁ-ゖァ-ヺ][^{}]*\}"
+    rf"|[^\s{{}}（(／/、・:：]\s?｛[^｛｝・]*[{_KANA}][^｛｝・]*｝"
+)
+GOALS_PER_LESSON = 4
+KANJI_PER_LESSON = 5
 _BRACKET_SPEAKER_RE = re.compile(r"【[^】]{1,20}】")
 
 
@@ -131,6 +144,26 @@ def _collect_visible_text(root: ET.Element) -> str:
     return "".join(t.text or "" for t in root.iter(f"{W}t"))
 
 
+def find_raw_ruby(text: str) -> list[str]:
+    return _UNPARSED_RUBY_RE.findall(text)
+
+
+def raw_ruby_in_docx(docx_path: str | Path) -> list[str]:
+    """Raw ruby in the body, headers, footers and notes of a DOCX."""
+    with zipfile.ZipFile(docx_path) as zf:
+        zf.getinfo("word/document.xml")  # KeyError: not a Word document
+        parts = [n for n in zf.namelist() if re.fullmatch(r"word/(document|header\d*|footer\d*|footnotes|endnotes)\.xml", n)]
+        return [m for n in sorted(parts) for m in find_raw_ruby(_collect_visible_text(ET.fromstring(zf.read(n))))]
+
+
+def lesson_count_issues(contract: dict) -> list[str]:
+    """The standard of 4 can-do goals and 5 kanji a lesson. The schema accepts other counts (books 2 and 4)."""
+    return [f"lesson {contract['lesson_no']}: {len(contract[key])} {label}, the standard is {standard}"
+            for key, label, standard in (("can_do_goals", "can-do goals", GOALS_PER_LESSON),
+                                         ("kanji", "kanji", KANJI_PER_LESSON))
+            if len(contract[key]) != standard]
+
+
 def audit_docx(
     docx_path: str | Path,
     builder_warnings: list[str] | None = None,
@@ -147,6 +180,8 @@ def audit_docx(
 
     with zipfile.ZipFile(path, "r") as zf:
         names = set(zf.namelist())
+        if "word/document.xml" not in names:
+            return AuditReport(passed=False, errors=[f"Not a Word document: {path}"], warnings=warnings, stats=stats)
 
         # 1. fontTable.xml check
         if "word/fontTable.xml" not in names:
@@ -186,7 +221,7 @@ def audit_docx(
             warnings.append("No <w:ruby> furigana elements found in document.xml")
 
         full_text = _collect_visible_text(doc_root)
-        unparsed = _UNPARSED_RUBY_RE.findall(full_text)
+        unparsed = find_raw_ruby(full_text)
         if unparsed:
             errors.append(f"Unparsed {{ruby}} syntax in document text: {unparsed[:3]}")
 

@@ -5,7 +5,7 @@ A codified block list is *content*. This module recognises which component each 
 helpers a hand-written booklet uses, instead of drawing every table as a generic grid.
 
 Block format v2 (v1 files, without the optional keys, still build):
-  {"type": "p", "style", "text", "runs"?: [[text, {"b","i","color"}], ...]}
+  {"type": "p", "style", "text", "runs"?: [[text, {"b","i","color"}], ...], "keep"?: stay with next}
   {"type": "img", "src", "w_cm", "alt"}
   {"type": "table", "widths_cm"?, "rows": [[{"fill", "span", "paras": [...]}, ...]]}
 """
@@ -461,8 +461,11 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
         color = RED
     elif style == "GT_Example" and _strip_ruby(text).lstrip().startswith("例"):
         color = BLUE
-    return write_rich(gb.para(doc, style), {**block, "text": text},
-                      check=not _is_placeholder(style, text), color=color)
+    p = write_rich(gb.para(doc, style), {**block, "text": text},
+                   check=not _is_placeholder(style, text), color=color)
+    if block.get("keep"):
+        p.paragraph_format.keep_with_next = True
+    return p
 
 
 def render_image(doc, block: dict, base_dir: Path):
@@ -507,17 +510,40 @@ def compose_booklet(
     learned_kanji: str = "",
     odd_page: bool = False,
 ) -> Path:
-    data_path, out_path = Path(data_path), Path(out_path)
-    blocks = json.loads(data_path.read_text(encoding="utf-8"))
+    data_path = Path(data_path)
+    return compose_blocks(json.loads(data_path.read_text(encoding="utf-8")), out_path, base_dir=data_path.parent,
+                          book_title=book_title, learned_kanji=learned_kanji, odd_page=odd_page)
+
+
+def compose_blocks(
+    blocks: list[dict],
+    out_path: str | Path,
+    *,
+    book_title: str,
+    base_dir: str | Path = ".",
+    learned_kanji: str = "",
+    learned_by_lesson: dict[int, str] | None = None,
+    fade: bool = False,
+    odd_page: bool = False,
+    version: str = "",
+) -> Path:
+    """`learned_by_lesson`: kanji taught before each lesson; inside that lesson they may stand without
+    furigana, and with `fade` their furigana is dropped. Outside the lessons `learned_kanji` applies."""
+    out_path, base_dir = Path(out_path), Path(base_dir)
     gb.reset_state()
     gb.set_book_title(book_title)
     doc = gb.setup_document()
+    if version:
+        doc.core_properties.version = version
     ruby_words = sorted({m.group(1) for t in _iter_texts(blocks) for m in gb.RUBY_RE.finditer(t)})
     # fade=False: every furigana present in the source is redrawn; unannotated kanji still warn.
     gb.set_lesson(2, {1: {"kanji": learned_kanji, "vocab": [], "extra": []},
                       2: {"kanji": "", "vocab": [], "extra": ruby_words}}, fade=False)
 
     def open_section(footer: str, lesson_no: int | None = None) -> None:
+        if learned_by_lesson is not None:
+            gb.STATE["learned"] = set(learned_by_lesson.get(lesson_no, learned_kanji))
+            gb.STATE["fade"] = fade and lesson_no is not None
         # A book without front matter starts straight in its first lesson, not after a blank page.
         gb.start_section(doc, footer, lesson_no=lesson_no, first=not started, odd_page=odd_page)
 
@@ -527,7 +553,7 @@ def compose_booklet(
         if not started and not is_banner and (blk["type"] != "p" or blk["text"].strip()):
             open_section("Mục lục · Nhân vật")
         if blk["type"] == "img":
-            render_image(doc, blk, data_path.parent)
+            render_image(doc, blk, base_dir)
         elif blk["type"] == "table":
             if is_banner:
                 # The banner is the only reliable lesson boundary; titles and TOC rows also say 第n課.
@@ -554,6 +580,7 @@ def compose_booklet(
             continue
         started = True
 
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out = save_docx(doc, out_path)
     (out.parent / "build_warnings.json").write_text(
         json.dumps(gb.WARNINGS, ensure_ascii=False, indent=2), encoding="utf-8")
