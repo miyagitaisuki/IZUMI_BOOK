@@ -34,16 +34,94 @@
     "title_vn": { "type": "string", "minLength": 1 },
     "can_do_goals": {
       "type": "array",
-      "minItems": 4,
-      "maxItems": 4,
+      "minItems": 1,
       "items": { "type": "string", "minLength": 1 }
+    },
+    "stable_id": { "$ref": "#/$defs/stable_id" },
+    "can_do_structured": {
+      "description": "JF Standard view of can_do_goals, in the same order. Does not replace can_do_goals.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["skill_type", "action"],
+        "properties": {
+          "skill_type": { "type": "string", "enum": ["reception", "production", "interaction"] },
+          "condition": { "type": "string" },
+          "topic_setting": { "type": "string" },
+          "object": { "type": "string" },
+          "action": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "expression_notes": { "type": "array", "items": { "$ref": "#/$defs/rich_text" } },
+    "kanji_intro": { "type": "string" },
+    "kanji_words": {
+      "description": "Lesson-level word list [word_ruby, reading, meaning], same shape as kanji[].compounds.",
+      "type": "array",
+      "items": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "string" } }
+    },
+    "writing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt"],
+      "properties": {
+        "stable_id": { "$ref": "#/$defs/stable_id" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "lines": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "culture_note": {
+      "description": "Any mix of paragraphs, tables and pictures, in reading order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blocks"],
+      "properties": {
+        "stable_id": { "$ref": "#/$defs/stable_id" },
+        "title": { "type": "string" },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "text"],
+                "properties": {
+                  "type": { "const": "paragraph" },
+                  "text": { "$ref": "#/$defs/rich_text" }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "table"],
+                "properties": {
+                  "type": { "const": "table" },
+                  "table": { "$ref": "#/$defs/table" }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "code"],
+                "properties": {
+                  "type": { "const": "illustration" },
+                  "code": { "type": "string", "description": "illustration_cues[].code" }
+                }
+              }
+            ]
+          }
+        }
+      }
     },
     "characters": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "voice_profile", "studio_host_bridge"],
+        "required": ["id", "name", "voice_profile"],
         "properties": {
           "id": { "type": "string" },
           "name": { "type": "string" },
@@ -59,6 +137,7 @@
         "type": "object",
         "required": ["scene_id", "title", "audio_track", "lines"],
         "properties": {
+          "stable_id": { "$ref": "#/$defs/stable_id" },
           "scene_id": { "type": "string" },
           "title": { "type": "string" },
           "audio_track": { "type": "string" },
@@ -84,6 +163,7 @@
         "type": "object",
         "required": ["group", "word_ruby", "meaning", "note"],
         "properties": {
+          "stable_id": { "$ref": "#/$defs/stable_id" },
           "group": { "type": "string" },
           "word_ruby": { "type": "string" },
           "meaning": { "type": "string" },
@@ -99,9 +179,11 @@
         "type": "object",
         "required": ["title", "pattern", "explanation", "examples"],
         "properties": {
+          "stable_id": { "$ref": "#/$defs/stable_id" },
           "title": { "type": "string" },
           "pattern": { "type": "string" },
           "explanation": { "type": "string" },
+          "notes": { "type": "array", "items": { "$ref": "#/$defs/rich_text" } },
           "examples": {
             "type": "array",
             "minItems": 1,
@@ -112,12 +194,11 @@
     },
     "kanji": {
       "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
       "items": {
         "type": "object",
         "required": ["char", "meaning", "on", "kun", "compounds"],
         "properties": {
+          "stable_id": { "$ref": "#/$defs/stable_id" },
           "char": { "type": "string", "minLength": 1, "maxLength": 1 },
           "meaning": { "type": "string" },
           "on": { "type": "string" },
@@ -138,7 +219,14 @@
       "type": "object",
       "required": ["passage_ruby", "questions"],
       "properties": {
+        "stable_id": { "$ref": "#/$defs/stable_id" },
+        "title": { "type": "string" },
         "passage_ruby": { "type": "string" },
+        "question_items": {
+          "description": "Same questions as reading.questions, in the same order, with answers.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/question_item" }
+        },
         "questions": {
           "type": "array",
           "minItems": 1,
@@ -153,8 +241,27 @@
         "type": "object",
         "required": ["level", "prompt"],
         "properties": {
+          "stable_id": { "$ref": "#/$defs/stable_id" },
+          "section": { "type": "integer", "minimum": 1, "maximum": 9, "description": "Lesson section the exercise is printed in." },
+          "code": { "type": "string", "description": "Printed letter, e.g. A." },
+          "group": { "type": "string", "description": "Sub-heading the exercise belongs to." },
           "level": { "type": "integer", "enum": [1, 2, 3] },
-          "prompt": { "type": "string" }
+          "prompt": { "type": "string" },
+          "example": { "type": "string" },
+          "passage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text_ruby"],
+            "properties": {
+              "title": { "type": "string" },
+              "text_ruby": { "type": "string", "minLength": 1 }
+            }
+          },
+          "table": { "$ref": "#/$defs/table" },
+          "table_position": { "type": "string", "enum": ["before_items", "after_items"] },
+          "illustration": { "type": "string", "description": "illustration_cues[].code" },
+          "open_answer": { "type": "boolean", "description": "True when there is no single correct answer." },
+          "items": { "type": "array", "items": { "$ref": "#/$defs/question_item" } }
         }
       }
     },
@@ -168,7 +275,7 @@
           "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["track_id", "title"],
+            "required": ["track_id"],
             "properties": {
               "track_id": { "type": "string" },
               "title": { "type": "string" }
@@ -182,11 +289,17 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["code", "ratio", "description", "language"],
+        "required": ["code", "description", "language"],
         "properties": {
+          "stable_id": { "$ref": "#/$defs/stable_id" },
           "code": { "type": "string" },
           "ratio": { "type": "string" },
           "description": { "type": "string" },
+          "alt_text": { "type": "string", "minLength": 1 },
+          "placement": {
+            "type": "string",
+            "enum": ["opening", "dialogue", "vocabulary", "grammar", "exercise", "reading", "culture"]
+          },
           "language": { "type": "string", "const": "ja" }
         }
       }
@@ -198,6 +311,59 @@
         "vocab_items": { "type": "array", "items": { "type": "string" } },
         "grammar_points": { "type": "array", "items": { "type": "string" } },
         "kanji_list": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "stable_id": {
+      "description": "Issued once, never renumbered, never reused. Examples: B01_L03_EX02_Q01, KANJI_U5B66.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$"
+    },
+    "rich_text": {
+      "description": "Plain string, or spans with a semantic tone. Colours are chosen by the renderer (docs/STYLE_GUIDE.md).",
+      "oneOf": [
+        { "$ref": "#/$defs/span_text" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "text": { "$ref": "#/$defs/span_text" },
+              "tone": { "type": "string", "enum": ["alert", "muted"] }
+            }
+          }
+        }
+      ]
+    },
+    "span_text": { "type": "string", "minLength": 1, "not": { "pattern": "</?w:" } },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows"],
+      "properties": {
+        "header": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "question_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question"],
+      "properties": {
+        "stable_id": { "$ref": "#/$defs/stable_id" },
+        "question": { "type": "string", "minLength": 1 },
+        "answer": { "type": "string", "minLength": 1 },
+        "explanation": { "type": "string", "minLength": 1 },
+        "audio_ref": { "type": "string", "minLength": 1, "description": "audio_manifest.tracks[].track_id" },
+        "answer_lines": { "type": "integer", "minimum": 0, "description": "Blank lines printed for the answer." }
       }
     }
   }
