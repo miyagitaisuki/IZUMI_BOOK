@@ -2,12 +2,32 @@
 """Public Repo Guardrail Checker for IZUMI_BOOK (R2)."""
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _git_exe() -> str:
+    """Resolve a git executable that Python's subprocess can actually spawn.
+
+    On this Windows host, PATH may resolve `git` to an MSYS/WindowsApps binary
+    that CreateProcess rejects with WinError 5; prefer the native Git for
+    Windows install when present, then fall back to PATH lookup.
+    """
+    candidates = [
+        os.environ.get("GIT_EXE"),
+        r"C:\Program Files\Git\cmd\git.exe",
+        shutil.which("git"),
+    ]
+    for cand in candidates:
+        if cand and Path(cand).is_file():
+            return cand
+    raise SystemExit("[GUARDRAIL] no usable git executable found")
 
 FORBIDDEN_PREFIXES = (
     "booklets/",
@@ -32,7 +52,7 @@ def _iter_candidate_files() -> list[Path]:
     git_dir = ROOT / ".git"
     if git_dir.exists():
         res = subprocess.run(
-            ["git", "ls-files", "-co", "--exclude-standard"],
+            [_git_exe(), "-c", "core.quotepath=false", "ls-files", "-co", "--exclude-standard"],
             cwd=ROOT,
             capture_output=True,
             text=True,
