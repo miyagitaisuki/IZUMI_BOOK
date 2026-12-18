@@ -18,6 +18,7 @@ flowchart LR
 - Quy hoạch cây thư mục Public/Local; hợp nhất engine `src/izumi_book/` (`builder`, `kanji`, `postprocess`, `qc`, `contracts`, `cli`).
 - Chuẩn hóa **Canonical Lesson Contract v1** (`schemas/lesson_contract.v1.schema.json`) và exporter cho `IZUMI_STUDIO_RUST`/`textts` & `demix`/`QBank`.
 - Thiết lập bộ kiểm thử `pytest`, `check_public_guardrails.py`, GitHub Actions CI, `AGENTS.md` và `GEMINI.md`.
+- Tài liệu kiến trúc nâng cấp kỹ thuật chi tiết cho Wave 1–4: xem [Kế hoạch Kiến trúc Nâng cấp Kỹ thuật](./UPGRADE_ARCHITECTURE_PLAN.md).
 
 ---
 
