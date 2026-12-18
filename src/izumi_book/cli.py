@@ -14,8 +14,19 @@ from .qc import audit_docx
 
 
 def _cmd_qc(args: argparse.Namespace) -> int:
+    # Ingest builder warnings from the sidecar written next to the built DOCX
+    # (or an explicit --warnings-file), so QC surfaces build-time furigana/kanji checks.
+    builder_warnings: Optional[List[str]] = None
+    warnings_path = (
+        Path(args.warnings_file).resolve()
+        if args.warnings_file
+        else Path(args.docx_path).resolve().parent / "build_warnings.json"
+    )
+    if warnings_path.exists():
+        builder_warnings = json.loads(warnings_path.read_text(encoding="utf-8"))
     report = audit_docx(
         args.docx_path,
+        builder_warnings=builder_warnings,
         require_brand=None if args.no_brand_check else args.require_brand,
         expect_thumb_tabs=not args.no_thumb_tabs,
     )
@@ -80,6 +91,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_qc.add_argument("--require-brand", default="IZUMI BOOK", help="Expected footer brand")
     p_qc.add_argument("--no-brand-check", action="store_true")
     p_qc.add_argument("--no-thumb-tabs", action="store_true")
+    p_qc.add_argument("--warnings-file", help="JSON list of builder warnings to ingest (default: build_warnings.json next to the DOCX)")
     p_qc.set_defaults(func=_cmd_qc)
 
     p_exp = sub.add_parser("export-contract", help="Export Canonical Lesson Contract & Ecosystem manifests")

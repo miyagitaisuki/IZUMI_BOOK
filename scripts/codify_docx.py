@@ -271,6 +271,9 @@ def build() -> Path:
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     save_docx(doc, OUT_PATH)
+    (OUT_PATH.parent / "build_warnings.json").write_text(
+        json.dumps(WARNINGS, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"Đã lưu {{OUT_PATH}} (builder warnings: {{len(WARNINGS)}})")
     return OUT_PATH
 
