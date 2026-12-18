@@ -51,7 +51,7 @@ def test_gemini_gradient_present_in_banner_section_and_thumb_tab():
 
     body_xml = doc.element.body.xml
     hdr_xml = sec.header._element.xml
-    assert body_xml.count("<a:gradFill") >= 2
+    assert body_xml.count("GradientRule ") >= 2
     assert "<a:gradFill" in hdr_xml
     for stop in design.GRADIENT_GEMINI:
         assert stop in hdr_xml

@@ -1,4 +1,7 @@
+import io
 import re
+import struct
+import zlib
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -338,32 +341,50 @@ def _grad_fill_xml(colors, angle_deg: int = 0) -> str:
     return f'<a:gradFill rotWithShape="1"><a:gsLst>{stops}</a:gsLst><a:lin ang="{angle_deg * 60000}" scaled="1"/></a:gradFill>'
 
 
+_GRAD_PNG_CACHE: dict[tuple[tuple[str, ...], int, int], bytes] = {}
+
+
+def _make_gradient_png(colors: tuple[str, ...], width: int = 400, height: int = 8) -> bytes:
+    """Generate a smooth horizontal RGB gradient PNG using stdlib only (cached)."""
+    key = (tuple(colors), width, height)
+    if key in _GRAD_PNG_CACHE:
+        return _GRAD_PNG_CACHE[key]
+    rgbs = [(int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)) for c in colors]
+    segs = max(len(rgbs) - 1, 1)
+    row = bytearray([0])  # PNG filter type 0 (None)
+    for x in range(width):
+        t = (x / max(width - 1, 1)) * segs
+        i = min(int(t), segs - 1)
+        f = t - i
+        r = round(rgbs[i][0] * (1 - f) + rgbs[i + 1][0] * f)
+        g = round(rgbs[i][1] * (1 - f) + rgbs[i + 1][1] * f)
+        b = round(rgbs[i][2] * (1 - f) + rgbs[i + 1][2] * f)
+        row.extend((r, g, b))
+    raw = bytes(row) * height
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    _GRAD_PNG_CACHE[key] = png
+    return png
+
+
 def gradient_bar(doc, width_cm: float = CONTENT_W, height_pt: float = 3.0, colors=GRADIENT_BLUE_WHITE):
-    """Inline DrawingML gradient rule (fades cleanly across width without raster assets)."""
-    EMU_CM = 360000
-    EMU_PT = 12700
-    cx = int(width_cm * EMU_CM)
-    cy = max(int(height_pt * EMU_PT), 12700)
+    """Inline smooth gradient rule rendered as an embedded PNG for full Word/Docs/LibreOffice parity."""
     _TAB_ID[0] += 1
     p = doc.add_paragraph(style="GT_Spacer")
     p.paragraph_format.space_before = Pt(0)
     p.paragraph_format.space_after = Pt(2)
     p.paragraph_format.line_spacing = Pt(max(height_pt, 2.0))
     p.paragraph_format.keep_with_next = True
-    xml = (
-        '<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
-        'xmlns:wp="http://schemas.openxmlformats.org/wordprocessingDrawing" '
-        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
-        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:drawing>'
-        f'<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
-        f'<wp:docPr id="{_TAB_ID[0]}" name="GradientRule {_TAB_ID[0]}"/><wp:cNvGraphicFramePr/>'
-        '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
-        f'<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
-        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
-        f'{_grad_fill_xml(colors, angle_deg=0)}<a:ln><a:noFill/></a:ln></wps:spPr>'
-        '<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+    pic = p.add_run().add_picture(
+        io.BytesIO(_make_gradient_png(tuple(colors))),
+        width=Cm(width_cm),
+        height=Pt(height_pt),
     )
-    p._p.append(parse_xml(xml))
+    pic._inline.docPr.set("name", f"GradientRule {_TAB_ID[0]}")
     return p
 
 
