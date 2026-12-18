@@ -10,10 +10,11 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from .design import (
+    AMBER_DARK,
+    AMBER_WASH,
     BLUE,
     BLUE_DARK,
     BLUE_LIGHT,
-    BLUE_WASH,
     COLUMNS_AUDIO,
     COLUMNS_BANNER,
     COLUMNS_CULTURE,
@@ -22,11 +23,14 @@ from .design import (
     CONTENT_W,
     FONT_JP,
     FONT_VN,
+    GRADIENT_BLUE_WHITE,
+    GRADIENT_GEMINI,
+    GREEN_DARK,
+    GREEN_WASH,
     GREY,
     HAIRLINE,
     PLACEHOLDER_FILL,
     RED,
-    RED_WASH,
     STYLE_SPECS,
 )
 
@@ -324,6 +328,45 @@ def set_col_widths(table, widths_cm):
 def _clear(cell):
     cell.paragraphs[0]._p.getparent().remove(cell.paragraphs[0]._p)
 
+def _grad_fill_xml(colors, angle_deg: int = 0) -> str:
+    """DrawingML <a:gradFill> XML snippet with evenly spaced stops (60000th of a degree)."""
+    n = max(len(colors) - 1, 1)
+    stops = "".join(
+        f'<a:gs pos="{round(i * 100000 / n)}"><a:srgbClr val="{c}"/></a:gs>'
+        for i, c in enumerate(colors)
+    )
+    return f'<a:gradFill rotWithShape="1"><a:gsLst>{stops}</a:gsLst><a:lin ang="{angle_deg * 60000}" scaled="1"/></a:gradFill>'
+
+
+def gradient_bar(doc, width_cm: float = CONTENT_W, height_pt: float = 3.0, colors=GRADIENT_BLUE_WHITE):
+    """Inline DrawingML gradient rule (fades cleanly across width without raster assets)."""
+    EMU_CM = 360000
+    EMU_PT = 12700
+    cx = int(width_cm * EMU_CM)
+    cy = max(int(height_pt * EMU_PT), 12700)
+    _TAB_ID[0] += 1
+    p = doc.add_paragraph(style="GT_Spacer")
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.line_spacing = Pt(max(height_pt, 2.0))
+    p.paragraph_format.keep_with_next = True
+    xml = (
+        '<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:wp="http://schemas.openxmlformats.org/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:drawing>'
+        f'<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
+        f'<wp:docPr id="{_TAB_ID[0]}" name="GradientRule {_TAB_ID[0]}"/><wp:cNvGraphicFramePr/>'
+        '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        f'<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        f'{_grad_fill_xml(colors, angle_deg=0)}<a:ln><a:noFill/></a:ln></wps:spPr>'
+        '<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+    )
+    p._p.append(parse_xml(xml))
+    return p
+
+
 def box(doc, kind="pattern", width=CONTENT_W):
     t = doc.add_table(rows=1, cols=1)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -334,13 +377,13 @@ def box(doc, kind="pattern", width=CONTENT_W):
     cell_margins(c, 100, 100, 180, 180)
     if kind == "pattern":
         shade(c, BLUE_LIGHT)
-        cell_borders(c, top=(8, BLUE), bottom=(8, BLUE), left=(8, BLUE), right=(8, BLUE))
+        cell_borders(c, top=(4, HAIRLINE), bottom=(4, HAIRLINE), left=(24, BLUE_DARK), right=(4, HAIRLINE))
     elif kind == "note":
-        shade(c, RED_WASH)
-        cell_borders(c, top=(12, RED), bottom=(12, RED), left=(12, RED), right=(12, RED))
+        shade(c, AMBER_WASH)
+        cell_borders(c, top=(4, HAIRLINE), bottom=(4, HAIRLINE), left=(24, AMBER_DARK), right=(4, HAIRLINE))
     else:
-        shade(c, BLUE_WASH)
-        cell_borders(c, top=(12, BLUE), bottom=(12, BLUE), left=(12, BLUE), right=(12, BLUE))
+        shade(c, GREEN_WASH)
+        cell_borders(c, top=(4, HAIRLINE), bottom=(4, HAIRLINE), left=(24, GREEN_DARK), right=(4, HAIRLINE))
     return c
 
 def placeholder(doc, code, desc, height_cm=4.0, width=CONTENT_W, ratio=None):
@@ -376,6 +419,7 @@ def gap(doc, pt=4):
     return p
 
 def lesson_banner(doc, no, title_jp, title_vn, goals):
+    gradient_bar(doc, CONTENT_W, height_pt=4.5, colors=GRADIENT_GEMINI)
     t = doc.add_table(rows=1, cols=2)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
@@ -389,7 +433,7 @@ def lesson_banner(doc, no, title_jp, title_vn, goals):
         va.set(qn("w:val"), "center")
         tcPr.append(va)
     shade(a, RED)
-    shade(b, BLUE)
+    shade(b, BLUE_DARK)
     pa = para(a, "GT_Body")
     pa.alignment = WD_ALIGN_PARAGRAPH.CENTER
     add_text(pa, "第", size=14, bold=True, color="FFFFFF", check=False)
@@ -399,7 +443,7 @@ def lesson_banner(doc, no, title_jp, title_vn, goals):
     add_text(pb, f"B À I  {no}", size=18, bold=True, color="FFFFFF", check=False)
     lesson_title(doc, title_jp, title_vn)
     if goals:
-        para(doc, "GT_SubHead", "Mục tiêu bài học", color=RED)
+        para(doc, "GT_SubHead", "Mục tiêu bài học", color=GREEN_DARK)
         for g in goals:
             para(doc, "GT_LessonGoal", "◆ " + g)
 
@@ -436,7 +480,8 @@ def section(doc, num, jp, vn):
     p = para(doc, "GT_Section")
     add_text(p, f"{num} ", color=RED, check=False)
     add_text(p, jp)
-    add_text(p, "　" + vn, size=16, bold=False, color=BLUE_DARK, check=False)
+    add_text(p, "　" + vn, size=16, bold=False, color=BLUE, check=False)
+    gradient_bar(doc, CONTENT_W, height_pt=2.5, colors=GRADIENT_BLUE_WHITE)
     return p
 
 def subhead(doc, text, color=BLUE_DARK):
@@ -557,7 +602,7 @@ def _thumb_tab(hdr, label, lesson_no, odd):
         f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
         f'<wps:wsp><wps:cNvSpPr/>'
         f'<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
-        f'<a:solidFill><a:srgbClr val="{RED}"/></a:solidFill><a:ln><a:noFill/></a:ln></wps:spPr>'
+        f'{_grad_fill_xml(GRADIENT_GEMINI, angle_deg=90)}<a:ln><a:noFill/></a:ln></wps:spPr>'
         f'<wps:txbx><w:txbxContent><w:p>{pp}{run(label, 14)}</w:p><w:p>{pp}{run(lesson_no, 32)}</w:p></w:txbxContent></wps:txbx>'
         f'<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></wps:bodyPr>'
         f'</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>'

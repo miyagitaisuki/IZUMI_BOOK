@@ -8,8 +8,22 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
+from .design import (
+    BLUE,
+    BLUE_DARK,
+    BLUE_LIGHT,
+    GREEN_WASH,
+    LEGACY_BLUE,
+    LEGACY_BLUE_LIGHT,
+    LEGACY_RED,
+    RED,
+)
+
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = f"{{{W_NS}}}"
+_BANNER_LEFT = {RED, LEGACY_RED}
+_BANNER_RIGHT = {BLUE, BLUE_DARK, LEGACY_BLUE}
+_HEADER_FILLS = {BLUE_LIGHT, GREEN_WASH, LEGACY_BLUE_LIGHT}
 
 BANNED_LINGUISTIC_TERMS = (
     "主語",
@@ -100,8 +114,15 @@ def audit_structure(doc_root: ET.Element, names: dict[str, str], stats: dict[str
     stats["section_headings"] = styles.count("GT_Section")
     stats["lesson_titles"] = styles.count("GT_LessonTitle")
 
-    banners = [i for i, b in enumerate(blocks) if b.tag == f"{W}tbl" and len(b.findall(f"{W}tr")) == 1
-               and _fills(b.find(f"{W}tr")) == ["C8102E", "1F5FAD"]]
+    banners = [
+        i
+        for i, b in enumerate(blocks)
+        if b.tag == f"{W}tbl"
+        and len(b.findall(f"{W}tr")) == 1
+        and len(fl := _fills(b.find(f"{W}tr"))) == 2
+        and fl[0] in _BANNER_LEFT
+        and fl[1] in _BANNER_RIGHT
+    ]
     stats["lesson_banners"] = len(banners)
     if banners and not stats["section_headings"]:
         errors.append("Flat hierarchy: lessons found but no GT_Section heading (style names lost?)")
@@ -132,7 +153,7 @@ def audit_structure(doc_root: ET.Element, names: dict[str, str], stats: dict[str
         rows = tbl.findall(f"{W}tr")
         cells = rows[0].findall(f"{W}tc") if rows else []
         labelled = [f for f, c in zip(_fills(rows[0]), cells) if _collect_visible_text(c).strip()] if rows else []
-        if (len(rows) > 6 and len(cells) > 1 and labelled and all(f == "E3EEF9" for f in labelled)
+        if (len(rows) > 6 and len(cells) > 1 and labelled and all(f in _HEADER_FILLS for f in labelled)
                 and rows[0].find(f"{W}trPr/{W}tblHeader") is None):
             no_repeat += 1
     if no_repeat:
