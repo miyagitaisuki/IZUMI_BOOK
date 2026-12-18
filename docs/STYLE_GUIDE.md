@@ -8,6 +8,12 @@ Tài liệu này là **Single Source of Truth** hợp nhất toàn bộ quy chu�
 - **Khổ trang A4 đối xứng (`w:mirrorMargins`):** Lề trong `2.4 cm`, lề ngoài `1.9 cm`, trên/dưới `2.0 cm`, vùng nội dung rộng `16.7 cm`.
 - **Real Word Ruby (`<w:ruby>`):** Tỉ lệ `66%` chữ gốc, tối thiểu `8 pt` (`16 hps`), căn giữa.
 
+### Token thiết kế & khoảng cách
+- Font, màu, cỡ chữ, khoảng cách và độ rộng cột chỉ khai báo trong `src/izumi_book/design.py`. Không hard-code lại trong script từng cuốn.
+- Không tạo khoảng cách bằng đoạn rỗng: `layout.apply_layout` (chạy trong `postprocess.save_docx`) xóa đoạn rỗng và tự đặt khoảng đệm quanh bảng. Luôn lưu file qua `save_docx`.
+- Đường kẻ của `GT_LessonTitle` và `GT_Section` thuộc về style; không gọi thêm `_p_border` cho tiêu đề.
+- Chữ Nhật không in nghiêng; chú thích hình dùng `GT_Caption`.
+
 ## 2. Checklist 14 Điểm Format Parity (N5–N4)
 1. **Ngắt Section trang lẻ (`start_section(..., lesson_no=1..8)`):** Tự động vẽ Tab đỏ mép trang (`課 1`..`課 8`) và chân trang chẵn/lẻ đối xứng. Cấm dùng `add_page_break()` thay cho `start_section()`.
 2. **Đầu sách (`Mục lục · Nhân vật`):** Bảng Mục lục 3 cột ẩn viền + Bảng Nhân vật 4 cột có ảnh chân dung `.png` và hộp `"Phong cách vẽ chung"`.

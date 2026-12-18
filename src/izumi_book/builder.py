@@ -2,21 +2,19 @@
 import re, os, zipfile, shutil, tempfile
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.section import WD_SECTION
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement, parse_xml
 
-FONT_JP = "UD Digi Kyokasho NP"
-FONT_VN = "Times New Roman"
-BLUE = "1F5FAD"
-BLUE_DARK = "143F73"
-BLUE_LIGHT = "E3EEF9"
-RED = "C8102E"
-GREY = "595959"
-CONTENT_W = 16.7
+from .design import (  # noqa: F401  (re-exported: booklet scripts do `from izumi_book.builder import *`)
+    BLUE, BLUE_DARK, BLUE_LIGHT, BLUE_WASH, COLUMNS_AUDIO, COLUMNS_BANNER, COLUMNS_CULTURE,
+    COLUMNS_SELF_EVAL, COLUMNS_VOCAB, CONTENT_W, FONT_JP, FONT_VN, GREY, HAIRLINE,
+    PLACEHOLDER_FILL, RED, RED_WASH, STYLE_SPECS,
+)
+
 RUBY_RATIO = 0.66
 RUBY_MIN_PT = 8
 BOOK_TITLE = "IZUMI BOOK · Giáo trình Tiếng Nhật Hiện đại"
@@ -39,27 +37,21 @@ def _set_fonts(rpr_owner_font, ascii_font=FONT_VN, ea_font=FONT_JP):
     rfonts.set(qn("w:cs"), ascii_font)
     rfonts.set(qn("w:eastAsia"), ea_font)
 
-STYLE_SPECS = {
-    "GT_Body": (12, False, None, None, 0, 4, {}),
-    "GT_LessonTitle": (26, True, BLUE_DARK, None, 6, 2, {}),
-    "GT_LessonGoal": (12, False, None, None, 0, 2, {"left": 0.4}),
-    "GT_Section": (18, True, BLUE, None, 14, 6, {"keep": True}),
-    "GT_SubHead": (14, True, BLUE_DARK, None, 8, 3, {"keep": True}),
-    "GT_Instruction": (12, True, None, None, 6, 3, {"keep": True}),
-    "GT_Dialogue": (14, False, None, None, 0, 3, {"left": 3.0, "hanging": 3.0}),
-    "GT_Scene": (12, False, GREY, None, 4, 4, {"italic": True}),
-    "GT_Example": (12, False, None, None, 0, 2, {"left": 1.0}),
-    "GT_Exercise": (12, False, None, None, 0, 3, {"left": 1.0, "hanging": 0.6}),
-    "GT_Pattern": (16, True, BLUE_DARK, "center", 2, 2, {}),
-    "GT_Note": (11, False, None, None, 0, 3, {}),
-    "GT_TableText": (11, False, None, None, 1, 1, {}),
-    "GT_TableHead": (11, True, BLUE_DARK, None, 1, 1, {}),
-    "GT_Placeholder": (10.5, False, BLUE, "center", 2, 2, {"italic": True}),
-    "GT_Reading": (14, False, None, None, 0, 4, {"first": 0.7}),
-    "GT_TOC": (13, False, None, None, 2, 2, {}),
-    "GT_Guide": (11, False, None, None, 0, 3, {}),
-    "GT_GuideHead": (14, True, RED, None, 10, 4, {"keep": True}),
-}
+def _use_current_word_layout(settings):
+    """python-docx's template has no compatibilityMode, so Word lays it out as a Word 2007 file."""
+    compat = settings.find(qn("w:compat"))
+    if compat is None:
+        compat = OxmlElement("w:compat")
+        anchor = next((settings.find(qn(f"w:{t}")) for t in ("rsids", "themeFontLang", "clrSchemeMapping",
+                       "shapeDefaults", "decimalSymbol", "listSeparator") if settings.find(qn(f"w:{t}")) is not None), None)
+        settings.append(compat) if anchor is None else anchor.addprevious(compat)
+    for old in compat.findall(qn("w:compatSetting")):
+        if old.get(qn("w:name")) == "compatibilityMode":
+            compat.remove(old)
+    mode = OxmlElement("w:compatSetting")
+    for k, v in (("name", "compatibilityMode"), ("uri", "http://schemas.microsoft.com/office/word"), ("val", "15")):
+        mode.set(qn(f"w:{k}"), v)
+    compat.append(mode)
 
 def setup_document():
     doc = Document()
@@ -70,6 +62,7 @@ def setup_document():
     sec.header_distance = sec.footer_distance = Cm(1.0)
     st_el = doc.settings.element
     st_el.insert(0, OxmlElement("w:mirrorMargins"))
+    _use_current_word_layout(st_el)
     doc.settings.odd_and_even_pages_header_footer = True
     normal = doc.styles["Normal"]
     normal.font.size = Pt(12)
@@ -104,6 +97,16 @@ def setup_document():
             pf.first_line_indent = Cm(ex["first"])
         if ex.get("keep"):
             pf.keep_with_next = True
+        if "line" in ex:
+            pf.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
+            pf.line_spacing = Pt(ex["line"])
+        pPr = st.element.get_or_add_pPr()
+        if "border" in ex:
+            _append_borders(pPr, ex["border"])
+        if "outline" in ex:
+            lvl = OxmlElement("w:outlineLvl")
+            lvl.set(qn("w:val"), str(ex["outline"]))
+            pPr.append(lvl)
     dl = doc.styles["GT_Dialogue"].paragraph_format.tab_stops
     dl.add_tab_stop(Cm(0.7))
     dl.add_tab_stop(Cm(3.0))
@@ -213,10 +216,21 @@ def add_text(p, text, size=None, bold=None, color=None, italic=None, check=True)
         pos = m.end()
     if pos < len(text):
         _plain_run(p, text[pos:], eff_size, bold, color, italic)
-    leftover = [ch for ch in BARE_KANJI_RE.findall(RUBY_RE.sub("", text)) if ch not in STATE["learned"]]
-    if leftover and check:
-        WARNINGS.append(f"[Bài {STATE['lesson']}] Chữ Hán thiếu furigana: {''.join(leftover)} trong: {text}")
+    if check:
+        _check_bare_kanji(text)
     return p
+
+def _check_bare_kanji(text):
+    leftover = [ch for ch in BARE_KANJI_RE.findall(RUBY_RE.sub("", text)) if ch not in STATE["learned"]]
+    if leftover:
+        WARNINGS.append(f"[Bài {STATE['lesson']}] Chữ Hán thiếu furigana: {''.join(leftover)} trong: {text}")
+
+def check_text(text):
+    """Furigana / controlled-vocabulary checks for a paragraph that is drawn run by run."""
+    for m in RUBY_RE.finditer(text):
+        if STATE["allowed"] and m.group(1) not in STATE["allowed"]:
+            WARNINGS.append(f"[Bài {STATE['lesson']}] Từ ngoài danh sách kiểm soát: {m.group(1)}{{{m.group(2)}}}")
+    _check_bare_kanji(text)
 
 def para(container, style, text="", **kw):
     p = container.add_paragraph(style=style)
@@ -251,6 +265,10 @@ def cell_margins(cell, top=60, bottom=60, left=120, right=120):
     for name, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
         if isinstance(val, float) and 0 < val < 5.0:
             WARNINGS.append(f"cell_margins({name}={val}) nhận float < 5.0 (có thể nhầm cm thay vì dxa)")
+    # A small float is always a centimetre value: convert it instead of truncating the padding to 0.
+    top, bottom, left, right = (
+        round(v * 567) if isinstance(v, float) and 0 < v < 5.0 else v for v in (top, bottom, left, right)
+    )
     tcPr = cell._tc.get_or_add_tcPr()
     m = OxmlElement("w:tcMar")
     for k, v in (("top", top), ("left", left), ("bottom", bottom), ("right", right)):
@@ -280,7 +298,7 @@ def set_col_widths(table, widths_cm):
     tblPr.append(lay)
     grid = table._tbl.tblGrid
     for i, gc in enumerate(grid.findall(qn("w:gridCol"))):
-        gc.set(qn("w:w"), str(int(widths_cm[i] * 567)))
+        gc.set(qn("w:w"), str(round(widths_cm[i] * 567)))
     for row in table.rows:
         trPr = row._tr.get_or_add_trPr()
         if trPr.find(qn("w:cantSplit")) is None:
@@ -303,10 +321,10 @@ def box(doc, kind="pattern", width=CONTENT_W):
         shade(c, BLUE_LIGHT)
         cell_borders(c, top=(8, BLUE), bottom=(8, BLUE), left=(8, BLUE), right=(8, BLUE))
     elif kind == "note":
-        shade(c, "FFF5F6")
+        shade(c, RED_WASH)
         cell_borders(c, top=(12, RED), bottom=(12, RED), left=(12, RED), right=(12, RED))
     else:
-        shade(c, "F8FBFF")
+        shade(c, BLUE_WASH)
         cell_borders(c, top=(12, BLUE), bottom=(12, BLUE), left=(12, BLUE), right=(12, BLUE))
     return c
 
@@ -317,7 +335,7 @@ def placeholder(doc, code, desc, height_cm=4.0, width=CONTENT_W, ratio=None):
     set_col_widths(t, [width])
     c = t.cell(0, 0)
     _clear(c)
-    shade(c, "F4F8FC")
+    shade(c, PLACEHOLDER_FILL)
     d = (6, BLUE)
     cell_borders(c, top=d, bottom=d, left=d, right=d)
     trPr = t.rows[0]._tr.get_or_add_trPr()
@@ -344,8 +362,9 @@ def gap(doc, pt=4):
 
 def lesson_banner(doc, no, title_jp, title_vn, goals):
     t = doc.add_table(rows=1, cols=2)
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
-    set_col_widths(t, [3.2, CONTENT_W - 3.2])
+    set_col_widths(t, COLUMNS_BANNER)
     a, b = t.cell(0, 0), t.cell(0, 1)
     for c in (a, b):
         _clear(c)
@@ -363,35 +382,46 @@ def lesson_banner(doc, no, title_jp, title_vn, goals):
     add_text(pa, "課", size=14, bold=True, color="FFFFFF", check=False)
     pb = para(b, "GT_Body")
     add_text(pb, f"B À I  {no}", size=18, bold=True, color="FFFFFF", check=False)
-    p = para(doc, "GT_LessonTitle")
-    add_text(p, title_jp)
-    add_text(p, "　" + title_vn, size=20, bold=False, color=BLUE)
-    _p_border(p, bottom=(18, BLUE))
+    lesson_title(doc, title_jp, title_vn)
     if goals:
         para(doc, "GT_SubHead", "Mục tiêu bài học", color=RED)
         for g in goals:
             para(doc, "GT_LessonGoal", "◆ " + g)
 
-def _p_border(p, **edges):
-    pPr = p._p.get_or_add_pPr()
+def lesson_title(doc, title_jp, title_vn, check=True):
+    """Two-level title: Japanese on its own line, Vietnamese below, closed by the style's rule."""
+    p = para(doc, "GT_LessonTitle")
+    # A title slightly too long for one line is set smaller rather than dropping its last kana.
+    full = STYLE_SPECS["GT_LessonTitle"][0]
+    ems = sum(1 if ord(ch) > 0x2E7F else 0.5 for ch in RUBY_RE.sub(r"\1", title_jp))
+    fit = int(CONTENT_W * 72 / 2.54 / ems) if ems else full
+    add_text(p, title_jp, size=fit if 0.75 * full <= fit < full else None, check=check)
+    if title_vn:
+        add_text(p, "\n" + title_vn, size=18, bold=False, color=BLUE, check=check)
+    return p
+
+def _append_borders(pPr, edges):
     b = OxmlElement("w:pBdr")
     for edge in ("top", "left", "bottom", "right"):
         if edge in edges:
-            sz, col = edges[edge]
+            sz, col, *space = edges[edge]
             e = OxmlElement(f"w:{edge}")
             e.set(qn("w:val"), "single")
             e.set(qn("w:sz"), str(sz))
-            e.set(qn("w:space"), "4")
+            e.set(qn("w:space"), str(space[0] if space else 4))
             e.set(qn("w:color"), col)
             b.append(e)
     pPr.append(b)
+
+def _p_border(p, **edges):
+    """Direct paragraph border. Section and lesson titles no longer need it: the style owns the rule."""
+    _append_borders(p._p.get_or_add_pPr(), edges)
 
 def section(doc, num, jp, vn):
     p = para(doc, "GT_Section")
     add_text(p, f"{num} ", color=RED, check=False)
     add_text(p, jp)
     add_text(p, "　" + vn, size=16, bold=False, color=BLUE_DARK, check=False)
-    _p_border(p, bottom=(12, BLUE), left=(36, RED))
     return p
 
 def subhead(doc, text, color=BLUE_DARK):
@@ -413,7 +443,7 @@ def grid_table(doc, header, rows, widths, cat_rows=None, header_fill=BLUE_LIGHT)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
     set_col_widths(t, widths)
-    line = (4, "9DB7D9")
+    line = (4, HAIRLINE)
     ri = 0
     if header:
         for j, h in enumerate(header):
@@ -497,14 +527,15 @@ def _thumb_tab(hdr, label, lesson_no, odd):
         return (f'<w:r><w:rPr><w:rFonts w:ascii="{FONT_VN}" w:hAnsi="{FONT_VN}" w:eastAsia="{FONT_JP}"/>'
                 f'<w:b/><w:color w:val="FFFFFF"/><w:sz w:val="{hp}"/></w:rPr><w:t>{txt}</w:t></w:r>')
     pp = '<w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
-    align_str = "right" if odd else "left"
+    # Explicit page offset: Word resolves <wp:align> inside the print margin, 1 cm short of the trim edge.
+    x = int(21.0 * EMU) - w if odd else 0
     xml = (
         f'<w:p {W} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
         f'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
         f'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:r><w:drawing>'
         f'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251659264" behindDoc="0" locked="1" layoutInCell="1" allowOverlap="1">'
         f'<wp:simplePos x="0" y="0"/>'
-        f'<wp:positionH relativeFrom="page"><wp:align>{align_str}</wp:align></wp:positionH>'
+        f'<wp:positionH relativeFrom="page"><wp:posOffset>{x}</wp:posOffset></wp:positionH>'
         f'<wp:positionV relativeFrom="page"><wp:posOffset>{y}</wp:posOffset></wp:positionV>'
         f'<wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
         f'<wp:docPr id="{_TAB_ID[0]}" name="ThumbTab {lesson_no}"/><wp:cNvGraphicFramePr/>'
@@ -539,8 +570,9 @@ def level_tag(p, n):
 
 def audio_qr(doc, lesson_no, tracks):
     t = doc.add_table(rows=1, cols=2)
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
-    set_col_widths(t, [13.7, 3.0])
+    set_col_widths(t, COLUMNS_AUDIO)
     a, b = t.cell(0, 0), t.cell(0, 1)
     for c in (a, b):
         c.paragraphs[0]._p.getparent().remove(c.paragraphs[0]._p)
@@ -552,7 +584,7 @@ def audio_qr(doc, lesson_no, tracks):
     cell_borders(b, top=(6, BLUE), bottom=(6, BLUE), right=(6, BLUE))
     para(a, "GT_Note", f"♪ Audio Bài {lesson_no}: quét mã QR để mở thư mục nghe ({tracks}).", color=BLUE_DARK, bold=True, check=False)
     para(a, "GT_Note", "Giọng mỗi nhân vật cố định cho cả bộ sách (xem trang Nhân vật).", color=GREY, check=False)
-    shade(b, "F4F8FC")
+    shade(b, PLACEHOLDER_FILL)
     trPr = t.rows[0]._tr.get_or_add_trPr()
     h = OxmlElement("w:trHeight")
     h.set(qn("w:val"), str(int(2.6 * 567)))
@@ -579,19 +611,19 @@ def reset_state():
 
 
 def vocab_table_4col(doc, rows):
-    return grid_table(doc, ["Nhóm", "ことば", "Nghĩa", "＊"], rows, [3.2, 5.0, 7.3, 1.2])
+    return grid_table(doc, ["Nhóm", "ことば", "Nghĩa", "＊"], rows, COLUMNS_VOCAB)
 
 
 def self_eval_table(doc, goals):
     rows = [[g, "", "", ""] for g in goals]
-    return grid_table(doc, ["Tôi có thể…", "◎ Tốt", "○ Được", "△ Chưa"], rows, [11.0, 1.9, 1.9, 1.9])
+    return grid_table(doc, ["Tôi có thể…", "◎ Tốt", "○ Được", "△ Chưa"], rows, COLUMNS_SELF_EVAL)
 
 
 def culture_box(doc, title, paragraphs, pic_code, pic_desc):
     t = doc.add_table(rows=1, cols=2)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
-    set_col_widths(t, [10.4, 6.3])
+    set_col_widths(t, COLUMNS_CULTURE)
     c0, c1 = t.cell(0, 0), t.cell(0, 1)
     _clear(c0)
     _clear(c1)
@@ -600,7 +632,7 @@ def culture_box(doc, title, paragraphs, pic_code, pic_desc):
     cell_borders(c1, top=b, bottom=b, left=b, right=b)
     cell_margins(c0, 100, 100, 140, 140)
     cell_margins(c1, 100, 100, 120, 120)
-    shade(c1, "F4F8FC")
+    shade(c1, PLACEHOLDER_FILL)
     para(c0, "GT_SubHead", title)
     for text in paragraphs:
         para(c0, "GT_Note", text)

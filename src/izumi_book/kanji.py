@@ -9,11 +9,13 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from .design import COLUMNS_KANJI_CARD, COLUMNS_KANJI_WORDS
 from .builder import (
     BLUE,
     BLUE_DARK,
     BLUE_LIGHT,
     GREY,
+    HAIRLINE,
     WARNINGS,
     _clear,
     cell_borders,
@@ -29,7 +31,6 @@ from .builder import (
 
 KANJI_PER_LESSON = 5
 WRITE_BOXES = 6
-WRITE_BOX_W = 1.45
 WRITE_BOX_H = 2.4
 KANJI_CELL_PT = 48
 
@@ -62,7 +63,7 @@ def kanji_entry(doc, kanji, meaning, on, kun, compounds, pic_code=None, pic_desc
         raise ValueError(f"kanji_entry cần đúng 1 chữ, nhận: {kanji!r}")
     if compounds:
         _validate_kanji_tuples(compounds, f"kanji_entry({kanji})")
-    widths = [2.6, 4.4] + [WRITE_BOX_W] * WRITE_BOXES
+    widths = list(COLUMNS_KANJI_CARD)
     t = doc.add_table(rows=1, cols=len(widths))
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
@@ -86,8 +87,9 @@ def kanji_entry(doc, kanji, meaning, on, kun, compounds, pic_code=None, pic_desc
     for i in range(WRITE_BOXES):
         c = t.cell(0, 2 + i)
         _clear(c)
-        cell_borders(c, top=(8, BLUE), bottom=(8, BLUE), left=(4, "9DB7D9"), right=(4, "9DB7D9"))
+        cell_borders(c, top=(8, BLUE), bottom=(8, BLUE), left=(4, HAIRLINE), right=(4, HAIRLINE))
         cell_margins(c, 0, 0, 0, 0)
+        para(c, "GT_TableText")  # an empty <w:tc> makes Word reject the whole file
         tc_pr = c._tc.get_or_add_tcPr()
         va = OxmlElement("w:vAlign")
         va.set(qn("w:val"), "center")
@@ -107,11 +109,11 @@ def kanji_entry(doc, kanji, meaning, on, kun, compounds, pic_code=None, pic_desc
             width=8.0,
         )
     if compounds:
-        grid_table(doc, ["Từ", "Cách đọc", "Nghĩa"], [list(c) for c in compounds], [4.6, 5.0, 7.1])
+        grid_table(doc, ["Từ", "Cách đọc", "Nghĩa"], [list(c) for c in compounds], COLUMNS_KANJI_WORDS)
     return t
 
 
 def kanji_vocab_box(doc, rows):
     _validate_kanji_tuples(rows, "kanji_vocab_box")
     para(doc, "GT_SubHead", "Từ vựng của bài", color="C8102E")
-    return grid_table(doc, ["Từ", "Cách đọc", "Nghĩa"], [list(r) for r in rows], [4.6, 5.0, 7.1])
+    return grid_table(doc, ["Từ", "Cách đọc", "Nghĩa"], [list(r) for r in rows], COLUMNS_KANJI_WORDS)

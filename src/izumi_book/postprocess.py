@@ -11,6 +11,8 @@ from pathlib import Path
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from .layout import apply_layout
+
 
 def _cant_split_table(table) -> None:
     for row in table.rows:
@@ -87,9 +89,10 @@ def patch_font_table(docx_path: str | Path) -> None:
 
 
 def save_docx(doc, out_path: str | Path) -> Path:
-    """Enforce w:cantSplit, save DOCX, and patch fontTable.xml."""
+    """Run the layout pass, enforce w:cantSplit, save DOCX, and patch fontTable.xml."""
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
+    apply_layout(doc)
     ensure_all_tables_cant_split(doc)
     doc.save(str(out))
     patch_font_table(out)

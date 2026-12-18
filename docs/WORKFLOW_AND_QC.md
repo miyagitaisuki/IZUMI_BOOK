@@ -5,6 +5,8 @@
 2. **Checkpoint 1 — Lesson Plan & Contract:** Khai báo dữ liệu chuẩn theo `schemas/lesson_contract.v1.schema.json`.
 3. **Checkpoint 2 — Draft & Ruby Check:** Viết nội dung tiếng Nhật gắn đầy đủ `{よみ}`, không dùng `check=False` để che giấu lỗi.
 4. **Checkpoint 3 — Build & Automated QC:** Chạy build ra `.docx` và kiểm định bằng `python -m izumi_book qc <file.docx> --require-brand "IZUMI BOOK"` (bắt buộc `0` errors, `0` warnings).
+   - **Soát bản in (bắt buộc trước khi phát hành, cần Microsoft Word):** `python scripts/render_check.py <file.docx> --out <thư mục tạm> --sheet`, sửa hết dòng `ERROR` rồi xem bằng mắt các contact sheet PNG. QC PASS chưa đủ để kết luận sách in được.
+   - **File cũ không mở được hoặc lệch khoảng cách:** `python -m izumi_book relayout <cũ.docx> --out <mới.docx>` (không sửa file gốc).
 5. **Checkpoint 4 — Ecosystem Export:** Xuất `studio_manifest.json` (cho `IZUMI_STUDIO_RUST`/`textts`) và `qbank_chapter_scope.json` (cho `demix`/`QBank`).
 
 ## 2. Lệnh kiểm định bắt buộc trước khi Commit / Push
