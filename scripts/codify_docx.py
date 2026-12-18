@@ -129,6 +129,7 @@ import re
 from pathlib import Path
 
 from izumi_book.builder import (
+    BLUE_DARK,
     CONTENT_W,
     RUBY_RE,
     WARNINGS,
@@ -217,7 +218,7 @@ def build() -> Path:
             start_section(doc, BOOK_TITLE, lesson_no=sec_no, first=True)
             started_first = True
         else:
-            start_section(doc, BOOK_TITLE, lesson_no=sec_no)
+            start_section(doc, BOOK_TITLE, lesson_no=sec_no, odd_page=False)
 
     for blk in blocks:
         if blk["type"] == "p":
@@ -244,9 +245,23 @@ def build() -> Path:
             ncols = max(sum(c.get("span", 1) for c in r) for r in rows)
             if ncols <= 0:
                 continue
+            # Column widths weighted by content length so narrow columns (e.g. "Bài")
+            # don't waste space; each column keeps at least 12% of the content width.
+            col_len = [0] * ncols
+            for r_data in rows:
+                cur = 0
+                for cell_data in r_data:
+                    if cur >= ncols:
+                        break
+                    txt = max((len(p.get("text", "")) for p in cell_data.get("paras", [])), default=0)
+                    col_len[cur] = max(col_len[cur], txt)
+                    cur += min(cell_data.get("span", 1), ncols - cur)
+            total = sum(col_len) or ncols
+            widths = [max(CONTENT_W * (l / total), CONTENT_W * 0.12) for l in col_len]
+            scale = CONTENT_W / sum(widths)
+            widths = [w * scale for w in widths]
             tbl = doc.add_table(rows=len(rows), cols=ncols)
-            col_w = CONTENT_W / ncols
-            set_col_widths(tbl, [col_w] * ncols)
+            set_col_widths(tbl, widths)
             for r_idx, r_data in enumerate(rows):
                 c_cursor = 0
                 for cell_data in r_data:
@@ -262,11 +277,28 @@ def build() -> Path:
                         shade(cell, cell_data["fill"])
                     _clear(cell)
                     paras = cell_data.get("paras") or [{{"style": "GT_TableText", "text": ""}}]
+                    wrote = False
                     for p_data in paras:
                         ptxt = p_data.get("text", "")
+                        if not ptxt.strip():
+                            continue  # skip empty spacer paragraphs (thừa hàng)
                         pst = p_data.get("style", "GT_TableText")
                         is_ph = (pst == "GT_Placeholder" or ptxt.strip().startswith("[HÌNH"))
-                        para(cell, pst, ptxt, check=not is_ph)
+                        kw = {{}}
+                        # Emphasize grammar-pattern cells: first column of a multi-column
+                        # table whose text looks like a conjugation/pattern formula.
+                        if (
+                            c_cursor == 0
+                            and ncols >= 3
+                            and not cell_data.get("fill")
+                            and len(ptxt.strip()) <= 60
+                            and any(ch in ptxt for ch in "＋／→〜~［[")
+                        ):
+                            kw = {{"bold": True, "color": BLUE_DARK}}
+                        para(cell, pst, ptxt, check=not is_ph, **kw)
+                        wrote = True
+                    if not wrote:
+                        para(cell, "GT_TableText", "")
                     c_cursor += span
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
