@@ -1,13 +1,12 @@
-# -*- coding: utf-8 -*-
 """14-Point Format Parity & Word XML Auditor for IZUMI BOOK."""
 from __future__ import annotations
 
 import re
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
-from typing import Dict, List, Optional
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = f"{{{W_NS}}}"
@@ -30,9 +29,9 @@ _BRACKET_SPEAKER_RE = re.compile(r"【[^】]{1,20}】")
 @dataclass
 class AuditReport:
     passed: bool
-    errors: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
-    stats: Dict[str, int] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    stats: dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -43,7 +42,7 @@ class AuditReport:
         }
 
 
-def _style_names(zf: zipfile.ZipFile) -> Dict[str, str]:
+def _style_names(zf: zipfile.ZipFile) -> dict[str, str]:
     """style ID -> style name (Word may rename the ID GT_Section to GTSection)."""
     if "word/styles.xml" not in zf.namelist():
         return {}
@@ -55,7 +54,7 @@ def _style_names(zf: zipfile.ZipFile) -> Dict[str, str]:
     return out
 
 
-def _fills(row: ET.Element) -> List[Optional[str]]:
+def _fills(row: ET.Element) -> list[str | None]:
     out = []
     for tc in row.findall(f"{W}tc"):
         shd = tc.find(f"{W}tcPr/{W}shd")
@@ -63,10 +62,10 @@ def _fills(row: ET.Element) -> List[Optional[str]]:
     return out
 
 
-def audit_structure(doc_root: ET.Element, names: Dict[str, str], stats: Dict[str, int]) -> tuple[List[str], List[str]]:
+def audit_structure(doc_root: ET.Element, names: dict[str, str], stats: dict[str, int]) -> tuple[list[str], list[str]]:
     """Publishing checks: will Word open it, is there a visible hierarchy, is the rhythm clean?"""
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
 
     broken = 0
     for tc in doc_root.iter(f"{W}tc"):
@@ -100,7 +99,7 @@ def audit_structure(doc_root: ET.Element, names: Dict[str, str], stats: Dict[str
         elif any(b.find(f"{W}pPr/{W}sectPr") is not None for b in blocks[i:following[0]]):
             errors.append("Lesson banner and its title are in different sections")
 
-    touching = sum(1 for a, b in zip(blocks, blocks[1:]) if a.tag == b.tag == f"{W}tbl")
+    touching = sum(1 for a, b in pairwise(blocks) if a.tag == b.tag == f"{W}tbl")
     stats["touching_tables"] = touching
     if touching:
         errors.append(f"{touching} pairs of tables touch: Word merges them into one grid")
@@ -120,9 +119,9 @@ def audit_structure(doc_root: ET.Element, names: Dict[str, str], stats: Dict[str
         rows = tbl.findall(f"{W}tr")
         cells = rows[0].findall(f"{W}tc") if rows else []
         labelled = [f for f, c in zip(_fills(rows[0]), cells) if _collect_visible_text(c).strip()] if rows else []
-        if len(rows) > 6 and len(cells) > 1 and labelled and all(f == "E3EEF9" for f in labelled):
-            if rows[0].find(f"{W}trPr/{W}tblHeader") is None:
-                no_repeat += 1
+        if (len(rows) > 6 and len(cells) > 1 and labelled and all(f == "E3EEF9" for f in labelled)
+                and rows[0].find(f"{W}trPr/{W}tblHeader") is None):
+            no_repeat += 1
     if no_repeat:
         warnings.append(f"{no_repeat} long tables do not repeat their header row on the next page")
     return errors, warnings
@@ -134,14 +133,14 @@ def _collect_visible_text(root: ET.Element) -> str:
 
 def audit_docx(
     docx_path: str | Path,
-    builder_warnings: Optional[List[str]] = None,
-    require_brand: Optional[str] = "IZUMI BOOK",
+    builder_warnings: list[str] | None = None,
+    require_brand: str | None = "IZUMI BOOK",
     expect_thumb_tabs: bool = True,
 ) -> AuditReport:
     path = Path(docx_path)
-    errors: List[str] = []
-    warnings: List[str] = list(builder_warnings or [])
-    stats: Dict[str, int] = {}
+    errors: list[str] = []
+    warnings: list[str] = list(builder_warnings or [])
+    stats: dict[str, int] = {}
 
     if not path.exists():
         return AuditReport(passed=False, errors=[f"File not found: {path}"], warnings=warnings, stats=stats)

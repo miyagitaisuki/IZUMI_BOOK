@@ -1,10 +1,11 @@
-# -*- coding: utf-8 -*-
 """Build Public Demo Lesson DOCX and export Canonical Lesson Contracts."""
 from __future__ import annotations
 
 import argparse
 import tempfile
 from pathlib import Path
+
+from sample_lesson_data import LESSON_CONTRACT, SAMPLE_SYLLABUS
 
 from izumi_book import builder as gb
 from izumi_book import kanji as gk
@@ -14,7 +15,6 @@ from izumi_book.contracts import (
     export_studio_manifest,
 )
 from izumi_book.postprocess import save_docx
-from sample_lesson_data import LESSON_CONTRACT, SAMPLE_SYLLABUS
 
 
 def build_sample(out_docx: Path, contracts_dir: Path | None = None) -> tuple[Path, list[str]]:

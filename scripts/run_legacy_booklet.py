@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
 """Compatibility runner to test legacy booklet scripts (b01, b09-b12) against izumi_book."""
 from __future__ import annotations
 
 import argparse
 import os
-import sys
 from pathlib import Path
 
 from izumi_book.compat import run_legacy_script

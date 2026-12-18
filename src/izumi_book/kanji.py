@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Kanji card and vocabulary box helpers for IZUMI BOOK."""
 from __future__ import annotations
 
@@ -9,7 +8,6 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from .design import COLUMNS_KANJI_CARD, COLUMNS_KANJI_WORDS
 from .builder import (
     BLUE,
     BLUE_DARK,
@@ -28,6 +26,7 @@ from .builder import (
     shade,
     table_no_borders,
 )
+from .design import COLUMNS_KANJI_CARD, COLUMNS_KANJI_WORDS
 
 KANJI_PER_LESSON = 5
 WRITE_BOXES = 6
@@ -42,7 +41,7 @@ def _validate_kanji_tuples(rows, context: str) -> None:
         if not isinstance(item, (tuple, list)) or len(item) != 3:
             WARNINGS.append(f"{context}: mỗi mục phải là tuple 3 phần tử (từ, cách đọc, nghĩa), nhận: {item!r}")
             continue
-        word, reading, meaning = item
+        word, reading, _meaning = item
         if _VN_OR_SPACE_RE.search(str(reading)):
             WARNINGS.append(
                 f"{context}: phần tử thứ 2 (cách đọc) chứa ký tự Latin/khoảng trắng (có thể nhầm nghĩa tiếng Việt): {reading!r} cho từ {word!r}"

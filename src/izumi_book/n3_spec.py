@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """N3 (Booklets 13-21) 9-section specification stub — implementation scheduled for Wave 3."""
 from __future__ import annotations
 

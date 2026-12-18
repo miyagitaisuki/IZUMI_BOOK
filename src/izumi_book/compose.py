@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Rebuild a codified booklet (JSON blocks) through the IZUMI BOOK design system.
 
 A codified block list is *content*. This module recognises which component each block is
@@ -14,8 +13,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -25,9 +24,20 @@ from docx.shared import Cm
 
 from . import builder as gb
 from .design import (
-    BLUE, BLUE_DARK, BLUE_LIGHT, COLUMNS_AUDIO, COLUMNS_BANNER, COLUMNS_CULTURE, COLUMNS_KANJI_CARD,
+    BLUE,
+    BLUE_DARK,
+    BLUE_LIGHT,
+    COLUMNS_AUDIO,
+    COLUMNS_BANNER,
+    COLUMNS_CULTURE,
+    COLUMNS_KANJI_CARD,
     COLUMNS_TOC,
-    CONTENT_W, GREY, HAIRLINE, PLACEHOLDER_FILL, RED, TABLE_COLUMNS,
+    CONTENT_W,
+    GREY,
+    HAIRLINE,
+    PLACEHOLDER_FILL,
+    RED,
+    TABLE_COLUMNS,
 )
 from .postprocess import save_docx
 
@@ -36,9 +46,9 @@ _CJK_RE = re.compile(r"[぀-ヿ㐀-鿿]")
 _SECTION_RE = re.compile(
     r"^([1-9])[\s　]+(\S*(?:かいわ|ことば|ぶんぽう|ノート|れんしゅう|よみかき|ぶんか|じこひょうか|ひょう|あいさつ)\S*)"
     r"(?:[\s　]+(.*))?$",
-    re.S,
+    re.DOTALL,
 )
-_DIALOGUE_RE = re.compile(r"^(\d+)\t([^：\t]+：)\t?(.*)$", re.S)
+_DIALOGUE_RE = re.compile(r"^(\d+)\t([^：\t]+：)\t?(.*)$", re.DOTALL)
 _TAIL_RE = re.compile(
     r"\s*(♪\s?\d+-\d+(?:\s*[–-]\s*♪?\s?\d+-\d+)?|[①②③]\s*(?:Cơ bản|Vận dụng|Giao tiếp))\s*$"
 )
@@ -82,7 +92,7 @@ def split_tails(text: str) -> tuple[str, list[str]]:
     return text, tails
 
 
-def write_rich(p, block: dict, check: bool = True, bold: Optional[bool] = None, color: Optional[str] = None):
+def write_rich(p, block: dict, check: bool = True, bold: bool | None = None, color: str | None = None):
     text, tails = split_tails(block["text"])
     runs = block.get("runs")
     if runs and "".join(r[0] for r in runs) == block["text"]:
@@ -106,7 +116,7 @@ def write_rich(p, block: dict, check: bool = True, bold: Optional[bool] = None, 
     return p
 
 
-def _fill_cell(cell, data: dict, default_style: str = "GT_TableText", style: Optional[str] = None, **fmt):
+def _fill_cell(cell, data: dict, default_style: str = "GT_TableText", style: str | None = None, **fmt):
     gb._clear(cell)
     written = []
     for blk in _cell_paras(data):
@@ -357,7 +367,6 @@ def _render_data(doc, block):
     ncols = max(sum(c.get("span", 1) for c in r) for r in rows)
     fills = [c.get("fill") for c in rows[0] if _cell_text(c)]
     header = len(rows) > 1 and ncols > 1 and bool(fills) and all(f == BLUE_LIGHT for f in fills)
-    head_text = [_strip_ruby(_cell_text(c)) for c in rows[0]] if header else []
     toc = not header and ncols == 3 and bool(_LESSON_RE.search(_strip_ruby(_cell_text(rows[0][0]))))
     t = _new_table(doc, len(rows), COLUMNS_TOC if toc else column_widths(block, ncols))
     # First column reads as a row label only when it is short; full sentences stay regular.
@@ -508,7 +517,7 @@ def compose_booklet(
     gb.set_lesson(2, {1: {"kanji": learned_kanji, "vocab": [], "extra": []},
                       2: {"kanji": "", "vocab": [], "extra": ruby_words}}, fade=False)
 
-    def open_section(footer: str, lesson_no: Optional[int] = None) -> None:
+    def open_section(footer: str, lesson_no: int | None = None) -> None:
         # A book without front matter starts straight in its first lesson, not after a blank page.
         gb.start_section(doc, footer, lesson_no=lesson_no, first=not started, odd_page=odd_page)
 

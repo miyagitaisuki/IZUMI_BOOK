@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Render DOCX files with Microsoft Word and check the printed pages (local tool, Windows only).
 
     python scripts/render_check.py dist/b04/*.docx --out <temp dir> [--sheet]
@@ -43,7 +42,7 @@ def export_pdfs(files: list[Path], out_dir: Path) -> dict[Path, Path | str]:
                 doc.ExportAsFixedFormat(str(pdf), 17)
                 doc.Close(0)
                 result[f] = pdf if pdf.exists() else "Word reported success but wrote no PDF"
-            except Exception as exc:  # pywintypes.com_error
+            except Exception as exc:  # noqa: BLE001  (pywintypes.com_error; one bad file must not stop the rest)
                 result[f] = str(exc)
     finally:
         word.Quit()

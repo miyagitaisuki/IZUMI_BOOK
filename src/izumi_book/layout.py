@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Document-level layout pass, run once on every DOCX at save time.
 
 Component helpers only know about themselves; whitespace, pagination and OOXML validity are
@@ -17,7 +16,15 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from .design import BLUE_LIGHT, PLACEHOLDER_FILL, GAP_AFTER_TABLE, GAP_BEFORE_TABLE, GAP_LINKED, HEADING_STYLES, WRITE_ROW_CM
+from .design import (
+    BLUE_LIGHT,
+    GAP_AFTER_TABLE,
+    GAP_BEFORE_TABLE,
+    GAP_LINKED,
+    HEADING_STYLES,
+    PLACEHOLDER_FILL,
+    WRITE_ROW_CM,
+)
 
 SPACER_STYLE = "GT_Spacer"
 KEEP_TOGETHER_MAX_ROWS = 6

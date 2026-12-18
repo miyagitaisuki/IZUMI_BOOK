@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import copy
 import json
 import re
@@ -22,7 +21,7 @@ SAMPLE_DIR = Path(__file__).resolve().parents[1] / "examples" / "sample_lesson"
 if str(SAMPLE_DIR) not in sys.path:
     sys.path.insert(0, str(SAMPLE_DIR))
 
-from sample_lesson_data import LESSON_CONTRACT  # noqa: E402
+from sample_lesson_data import LESSON_CONTRACT
 
 
 def test_contracts_export_and_schema(tmp_path):

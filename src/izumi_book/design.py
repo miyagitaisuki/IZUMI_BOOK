@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Design tokens: the single source of truth for colour, type, spacing and table geometry.
 
 Nothing outside this module should hard-code a colour, a paragraph spacing or a column width

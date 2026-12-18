@@ -1,7 +1,7 @@
-# -*- coding: utf-8 -*-
 import json
 import sys
 import zipfile
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,7 @@ from izumi_book.postprocess import save_docx
 from izumi_book.qc import audit_docx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import codify_docx  # noqa: E402
+import codify_docx
 
 RED, BLUE, LIGHT, PH = "C8102E", "1F5FAD", "E3EEF9", "F4F8FC"
 
@@ -127,10 +127,10 @@ def test_layout_pass_normalizes_spacing_and_indents(tmp_path):
 
     body = Document(str(out)).element.body
     tags = [el.tag for el in body]
-    assert not any(a == b == qn("w:tbl") for a, b in zip(tags, tags[1:]))
+    assert not any(a == b == qn("w:tbl") for a, b in pairwise(tags))
     first = body.find(qn("w:tbl"))
     assert first.find(qn("w:tr")).find(f"{qn('w:trPr')}/{qn('w:tblHeader')}") is not None
-    ind = [p_ for p_ in body.findall(qn("w:p")) if "ミン" in "".join(t.text for t in p_.iter(qn("w:t")))][0] \
+    ind = next(p_ for p_ in body.findall(qn("w:p")) if "ミン" in "".join(t.text for t in p_.iter(qn("w:t")))) \
         .find(f"{qn('w:pPr')}/{qn('w:ind')}")
     assert int(ind.get(qn("w:hanging"))) <= int(ind.get(qn("w:left")))
 

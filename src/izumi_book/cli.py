@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """CLI for IZUMI BOOK."""
 from __future__ import annotations
 
@@ -7,7 +6,6 @@ import json
 import runpy
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 from .contracts import export_lesson_contract, export_qbank_chapter_scope, export_studio_manifest
 from .qc import audit_docx
@@ -16,7 +14,7 @@ from .qc import audit_docx
 def _cmd_qc(args: argparse.Namespace) -> int:
     # Ingest builder warnings from the sidecar written next to the built DOCX
     # (or an explicit --warnings-file), so QC surfaces build-time furigana/kanji checks.
-    builder_warnings: Optional[List[str]] = None
+    builder_warnings: list[str] | None = None
     warnings_path = (
         Path(args.warnings_file).resolve()
         if args.warnings_file
@@ -123,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     return args.func(args)
