@@ -518,8 +518,11 @@ def _thumb_tab(hdr, label, lesson_no, odd):
     )
     hdr.paragraphs[0]._p.addprevious(parse_xml(xml))
 
-def start_section(doc, footer_text, lesson_no=None, first=False):
-    sec = doc.sections[0] if first else doc.add_section(WD_SECTION.ODD_PAGE)
+def start_section(doc, footer_text, lesson_no=None, first=False, odd_page=True):
+    if first:
+        sec = doc.sections[0]
+    else:
+        sec = doc.add_section(WD_SECTION.ODD_PAGE if odd_page else WD_SECTION.NEW_PAGE)
     _footer(sec.footer, footer_text, True)
     _footer(sec.even_page_footer, footer_text, False)
     if lesson_no:
