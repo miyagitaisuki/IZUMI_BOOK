@@ -64,6 +64,19 @@ def _cmd_export_contract(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_relayout(args: argparse.Namespace) -> int:
+    """Run the layout pass on an existing DOCX (content untouched) and write a new file."""
+    from docx import Document
+
+    from .postprocess import save_docx
+
+    src, out = Path(args.docx_path).resolve(), Path(args.out).resolve()
+    if src == out:
+        raise SystemExit("--out must differ from the source file")
+    print(f"Relayout: {save_docx(Document(str(src)), out)}")
+    return 0
+
+
 def _cmd_status(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     print(f"IZUMI BOOK Workspace Status ({root})")
@@ -98,6 +111,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("lesson_source", help="Path to .py (with LESSON_CONTRACT) or .json")
     p_exp.add_argument("--out-dir", required=True, help="Output directory")
     p_exp.set_defaults(func=_cmd_export_contract)
+
+    p_rl = sub.add_parser("relayout", help="Repair structure/spacing of an existing DOCX into a new file")
+    p_rl.add_argument("docx_path", help="Source .docx (never modified)")
+    p_rl.add_argument("--out", required=True, help="Output .docx")
+    p_rl.set_defaults(func=_cmd_relayout)
 
     p_st = sub.add_parser("status", help="Show 21-booklet local workspace status")
     p_st.add_argument("--root", default=".", help="Workspace root")

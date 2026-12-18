@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Codify a reference DOCX booklet into editable JSON data + IZUMI BOOK builder.
 
-Preserves all Japanese text, <w:ruby> furigana (as 漢字{かんじ}), paragraph styles,
-and tables, while rebuilding cleanly through `izumi_book.builder` and
-`izumi_book.postprocess.save_docx` so output passes 14-point Format Parity QC.
+Extracts content only: Japanese text, <w:ruby> furigana (as 漢字{かんじ}), paragraph styles
+(resolved by name), inline emphasis, images, table structure and column widths. The look is
+not stored here: `izumi_book.compose` renders the blocks with the shared design system.
 """
 from __future__ import annotations
 
@@ -18,11 +18,14 @@ from izumi_book.builder import STYLE_SPECS
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 NS = {"w": W_NS}
 W = f"{{{W_NS}}}"
+WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 KNOWN_GT_STYLES = set(STYLE_SPECS.keys())
 
 
-RUBY_WARNINGS: list[str] = []
+CODIFY_WARNINGS: list[str] = []
 
 
 def _extract_run_text(el: ET.Element) -> str:
@@ -39,7 +42,7 @@ def _extract_run_text(el: ET.Element) -> str:
                 parts.append(f"{rb}{{{rt}}}")
             else:
                 if rt and not rb:
-                    RUBY_WARNINGS.append("ruby thiếu <w:rubyBase>: lấy reading thay base, có thể mất kanji")
+                    CODIFY_WARNINGS.append("ruby thiếu <w:rubyBase>: lấy reading thay base, có thể mất kanji")
                 parts.append(rb or rt)
         elif tag == f"{W}t":
             parts.append(child.text or "")
@@ -61,18 +64,98 @@ def _extract_paragraph_text(p: ET.Element) -> str:
     return "".join(parts)
 
 
-def _get_p_style(p: ET.Element) -> str:
+def _style_names(zf: zipfile.ZipFile) -> dict[str, str]:
+    """Map style ID -> style name.
+
+    w:pStyle holds an *ID*. Word rewrites GT_Section to the ID "GTSection" when it saves a file,
+    so IDs must be resolved through styles.xml or the whole hierarchy collapses to GT_Body.
+    """
+    out = {}
+    for st in ET.fromstring(zf.read("word/styles.xml")).findall("w:style", NS):
+        name = st.find("w:name", NS)
+        if name is not None:
+            out[st.attrib.get(f"{W}styleId", "")] = name.attrib.get(f"{W}val", "")
+    return out
+
+
+def _get_p_style(p: ET.Element, names: dict[str, str]) -> str:
     pStyle = p.find("./w:pPr/w:pStyle", NS)
-    if pStyle is not None:
-        return pStyle.attrib.get(f"{W}val", "GT_Body")
-    return "GT_Body"
+    if pStyle is None:
+        return "GT_Body"
+    sid = pStyle.attrib.get(f"{W}val", "GT_Body")
+    return names.get(sid, sid)
+
+
+def _flag(rpr: ET.Element, tag: str) -> bool:
+    el = rpr.find(f"w:{tag}", NS)
+    return el is not None and el.attrib.get(f"{W}val", "1") not in ("0", "false", "none")
+
+
+def _extract_runs(p: ET.Element) -> list | None:
+    """Direct bold / italic / colour merged into [[text, {fmt}], ...]; None when there is none."""
+    runs: list = []
+    direct = [r for child in p for r in ([child] if child.tag == f"{W}r" else
+                                         child.findall("w:r", NS) if child.tag == f"{W}hyperlink" else [])]
+    for r in direct:
+        text = _extract_run_text(r)
+        if not text:
+            continue
+        rpr = r.find("w:rPr", NS)
+        if rpr is None:
+            rpr = r.find("./w:ruby/w:rubyBase/w:r/w:rPr", NS)
+        fmt = {}
+        if rpr is not None:
+            if _flag(rpr, "b"):
+                fmt["b"] = True
+            if _flag(rpr, "i"):
+                fmt["i"] = True
+            color = rpr.find("w:color", NS)
+            if color is not None and color.attrib.get(f"{W}val", "auto").upper() not in ("AUTO", "000000"):
+                fmt["color"] = color.attrib[f"{W}val"].upper()
+        if runs and runs[-1][1] == fmt:
+            runs[-1][0] += text
+        else:
+            runs.append([text, fmt])
+    return runs if any(f for _, f in runs) else None
+
+
+def _para_block(p: ET.Element, names: dict[str, str], default: str) -> dict:
+    st = _get_p_style(p, names)
+    if st.replace("_", "").startswith("GT") and st not in KNOWN_GT_STYLES:
+        CODIFY_WARNINGS.append(f"style lạ {st!r}: hạ về {default}, có thể mất phân cấp")
+    out = {"style": st if st in KNOWN_GT_STYLES else default, "text": _extract_paragraph_text(p)}
+    runs = _extract_runs(p)
+    if runs:
+        out["runs"] = runs
+    return out
+
+
+def _extract_images(p: ET.Element, zf: zipfile.ZipFile, rels: dict[str, str], media_dir: Path | None) -> list[dict]:
+    out = []
+    for blip in p.iter(f"{A}blip"):
+        target = rels.get(blip.attrib.get(f"{R}embed", ""))
+        if not target or media_dir is None:
+            CODIFY_WARNINGS.append("có ảnh không trích được")
+            continue
+        media_dir.mkdir(parents=True, exist_ok=True)
+        name = Path(target).name
+        (media_dir / name).write_bytes(zf.read("word/" + target.removeprefix("/word/")))
+        extent = p.find(f".//{WP}extent")
+        doc_pr = p.find(f".//{WP}docPr")
+        out.append({
+            "type": "img",
+            "src": f"{media_dir.name}/{name}",
+            "w_cm": round(int(extent.attrib["cx"]) / 360000, 2) if extent is not None else None,
+            "alt": doc_pr.attrib.get("descr", "") if doc_pr is not None else "",
+        })
+    return out
 
 
 def _has_sect_break(p: ET.Element) -> bool:
     return p.find("./w:pPr/w:sectPr", NS) is not None
 
 
-def _extract_table(tbl: ET.Element) -> dict:
+def _extract_table(tbl: ET.Element, names: dict[str, str]) -> dict:
     rows = []
     for tr in tbl.findall("w:tr", NS):
         cells = []
@@ -83,235 +166,59 @@ def _extract_table(tbl: ET.Element) -> dict:
                 fill = None
             grid_span = tc.find("./w:tcPr/w:gridSpan", NS)
             span = int(grid_span.attrib.get(f"{W}val", "1")) if grid_span is not None else 1
-            paras = []
-            for p in tc.findall("w:p", NS):
-                st = _get_p_style(p)
-                txt = _extract_paragraph_text(p)
-                paras.append({"style": st if st in KNOWN_GT_STYLES else "GT_TableText", "text": txt})
+            if next(tc.iter(f"{A}blip"), None) is not None:
+                CODIFY_WARNINGS.append("ảnh nằm trong ô bảng: chưa hỗ trợ, cần chèn lại tay")
+            paras = [_para_block(p, names, "GT_TableText") for p in tc.findall("w:p", NS)]
             cells.append({"fill": fill, "span": span, "paras": paras})
         if cells:
             rows.append(cells)
-    return {"type": "table", "rows": rows}
+    widths = [round(int(g.attrib.get(f"{W}w", "0")) / 567, 2) for g in tbl.findall("./w:tblGrid/w:gridCol", NS)]
+    return {"type": "table", "widths_cm": widths, "rows": rows}
 
 
-def extract_docx_blocks(docx_path: Path) -> list[dict]:
+def extract_docx_blocks(docx_path: Path, media_dir: Path | None = None) -> list[dict]:
     with zipfile.ZipFile(docx_path, "r") as zf:
-        root = ET.fromstring(zf.read("word/document.xml"))
+        return _extract_blocks(zf, media_dir)
+
+
+def _extract_blocks(zf: zipfile.ZipFile, media_dir: Path | None) -> list[dict]:
+    root = ET.fromstring(zf.read("word/document.xml"))
+    names = _style_names(zf)
+    rels = {r.attrib["Id"]: r.attrib["Target"] for r in ET.fromstring(zf.read("word/_rels/document.xml.rels"))}
     body = root.find("w:body", NS)
     blocks: list[dict] = []
     for el in body:
         tag = el.tag
         if tag == f"{W}p":
-            st = _get_p_style(el)
-            txt = _extract_paragraph_text(el)
+            blocks.extend(_extract_images(el, zf, rels, media_dir))
+            blk = _para_block(el, names, "GT_Body")
+            txt = blk["text"]
             sect_break = _has_sect_break(el)
             if not txt.strip() and not sect_break:
                 continue
-            blocks.append({
-                "type": "p",
-                "style": st if st in KNOWN_GT_STYLES else "GT_Body",
-                "text": txt,
-                "sect_break": sect_break,
-            })
+            blocks.append({"type": "p", **blk, "sect_break": sect_break})
         elif tag == f"{W}tbl":
-            tbl_data = _extract_table(el)
+            tbl_data = _extract_table(el, names)
             if tbl_data["rows"]:
                 blocks.append(tbl_data)
     return blocks
 
 
 BUILDER_TEMPLATE = '''# -*- coding: utf-8 -*-
-"""Auto-codified IZUMI BOOK builder for Booklet {book_num} ({level})."""
-from __future__ import annotations
-
-import json
-import re
+"""IZUMI BOOK Cuốn {book_num} ({level}): content in booklet{book_num}_data.json, design in izumi_book.compose."""
 from pathlib import Path
 
-from izumi_book.builder import (
-    BLUE_DARK,
-    CONTENT_W,
-    RUBY_RE,
-    WARNINGS,
-    _clear,
-    cell_borders,
-    cell_margins,
-    para,
-    reset_state,
-    set_book_title,
-    set_col_widths,
-    set_lesson,
-    setup_document,
-    shade,
-    start_section,
-)
-from izumi_book.postprocess import save_docx
+from izumi_book.compose import compose_booklet
 
-BOOK_NUM = {book_num}
-BOOK_TITLE = "IZUMI BOOK　Cuốn {book_num}"
 HERE = Path(__file__).resolve().parent
-DATA_PATH = HERE / "booklet{book_num}_data.json"
-OUT_PATH = (HERE.parent.parent / "dist" / "b{book_pad}" / "Giao_trinh_Cuon{book_num}_Hoan_chinh.docx").resolve()
-
-LINE = (4, "9DB7D9")
-
-
-def _collect_ruby_words(blocks: list[dict]) -> list[str]:
-    words: set[str] = set()
-    for blk in blocks:
-        if blk["type"] == "p":
-            for m in RUBY_RE.finditer(blk["text"]):
-                words.add(m.group(1))
-        elif blk["type"] == "table":
-            for r in blk["rows"]:
-                for c in r:
-                    for p_data in c.get("paras", []):
-                        for m in RUBY_RE.finditer(p_data.get("text", "")):
-                            words.add(m.group(1))
-    return sorted(words)
-
-
-def _detect_lesson_section(text: str, current_lesson: int, is_title: bool, max_lesson: int) -> tuple[bool, int | None, int]:
-    """Return (should_start_section, lesson_no_or_none, updated_lesson_idx)."""
-    m = re.search(r"第\\s*(\\d{{1,2}})\\s*課", text)
-    if m and len(text.strip()) < 80:
-        n = int(m.group(1))
-        if n > current_lesson:
-            return True, n, n
-        return False, None, current_lesson
-    if ("付録" in text or "ふろく" in text) and len(text.strip()) < 50 and "：" not in text:
-        if current_lesson >= max_lesson:
-            return True, None, current_lesson + 1
-    if is_title:
-        if "目次" not in text and "もくじ" not in text and "nhân vật" not in text.lower() and "人物" not in text:
-            nxt = current_lesson + 1
-            sec_no = nxt if 1 <= nxt <= max_lesson else None
-            return True, sec_no, nxt
-    return False, None, current_lesson
-
-
-def build() -> Path:
-    reset_state()
-    set_book_title(BOOK_TITLE)
-    doc = setup_document()
-    blocks = json.loads(DATA_PATH.read_text(encoding="utf-8"))
-
-    # Keep furigana/bare-kanji checking active (check=True) while allowing ruby-annotated terms from source.
-    extra_words = _collect_ruby_words(blocks)
-    max_lesson = max(
-        (int(m) for blk in blocks if blk["type"] == "p" for m in re.findall(r"第\\s*(\\d{{1,2}})\\s*課", blk["text"])),
-        default=8,
-    )
-    learned_kanji = "{learned_kanji}"
-    # fade=False: rebuild must re-draw every ruby present in the source DOCX faithfully.
-    set_lesson(2, {{
-        1: {{"kanji": learned_kanji, "vocab": [], "extra": []}},
-        2: {{"kanji": "", "vocab": [], "extra": extra_words}},
-    }}, fade=False)
-
-    started_first = False
-    lesson_idx = 0
-
-    def _open_section(sec_no: int | None) -> None:
-        nonlocal started_first
-        if not started_first:
-            start_section(doc, BOOK_TITLE, lesson_no=sec_no, first=True)
-            started_first = True
-        else:
-            start_section(doc, BOOK_TITLE, lesson_no=sec_no, odd_page=False)
-
-    for blk in blocks:
-        if blk["type"] == "p":
-            txt = blk["text"]
-            st = blk["style"]
-            should_start, sec_no, lesson_idx = _detect_lesson_section(
-                txt, lesson_idx, is_title=(st == "GT_LessonTitle"), max_lesson=max_lesson
-            )
-            if should_start:
-                _open_section(sec_no)
-            elif not started_first:
-                _open_section(None)
-            if txt.strip():
-                is_ph = (st == "GT_Placeholder" or txt.strip().startswith("[HÌNH"))
-                para(doc, st, txt, check=not is_ph)
-        elif blk["type"] == "table":
-            rows = blk["rows"]
-            banner_txt = " ".join(p.get("text", "") for r in rows for c in r for p in c.get("paras", [])).strip()
-            should_start, sec_no, lesson_idx = _detect_lesson_section(banner_txt, lesson_idx, is_title=False, max_lesson=max_lesson)
-            if should_start:
-                _open_section(sec_no)
-            elif not started_first:
-                _open_section(None)
-            ncols = max(sum(c.get("span", 1) for c in r) for r in rows)
-            if ncols <= 0:
-                continue
-            # Column widths weighted by content length so narrow columns (e.g. "Bài")
-            # don't waste space; each column keeps at least 12% of the content width.
-            col_len = [0] * ncols
-            for r_data in rows:
-                cur = 0
-                for cell_data in r_data:
-                    if cur >= ncols:
-                        break
-                    txt = max((len(p.get("text", "")) for p in cell_data.get("paras", [])), default=0)
-                    col_len[cur] = max(col_len[cur], txt)
-                    cur += min(cell_data.get("span", 1), ncols - cur)
-            total = sum(col_len) or ncols
-            widths = [max(CONTENT_W * (l / total), CONTENT_W * 0.12) for l in col_len]
-            scale = CONTENT_W / sum(widths)
-            widths = [w * scale for w in widths]
-            tbl = doc.add_table(rows=len(rows), cols=ncols)
-            set_col_widths(tbl, widths)
-            for r_idx, r_data in enumerate(rows):
-                c_cursor = 0
-                for cell_data in r_data:
-                    if c_cursor >= ncols:
-                        break
-                    span = min(cell_data.get("span", 1), ncols - c_cursor)
-                    cell = tbl.cell(r_idx, c_cursor)
-                    if span > 1:
-                        cell.merge(tbl.cell(r_idx, c_cursor + span - 1))
-                    cell_margins(cell, top=60, bottom=60, left=100, right=100)
-                    cell_borders(cell, top=LINE, bottom=LINE, left=LINE, right=LINE)
-                    if cell_data.get("fill"):
-                        shade(cell, cell_data["fill"])
-                    _clear(cell)
-                    paras = cell_data.get("paras") or [{{"style": "GT_TableText", "text": ""}}]
-                    wrote = False
-                    for p_data in paras:
-                        ptxt = p_data.get("text", "")
-                        if not ptxt.strip():
-                            continue  # skip empty spacer paragraphs (thừa hàng)
-                        pst = p_data.get("style", "GT_TableText")
-                        is_ph = (pst == "GT_Placeholder" or ptxt.strip().startswith("[HÌNH"))
-                        kw = {{}}
-                        # Emphasize grammar-pattern cells: first column of a multi-column
-                        # table whose text looks like a conjugation/pattern formula.
-                        if (
-                            c_cursor == 0
-                            and ncols >= 3
-                            and not cell_data.get("fill")
-                            and len(ptxt.strip()) <= 60
-                            and any(ch in ptxt for ch in "＋／→〜~［[")
-                        ):
-                            kw = {{"bold": True, "color": BLUE_DARK}}
-                        para(cell, pst, ptxt, check=not is_ph, **kw)
-                        wrote = True
-                    if not wrote:
-                        para(cell, "GT_TableText", "")
-                    c_cursor += span
-
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    save_docx(doc, OUT_PATH)
-    (OUT_PATH.parent / "build_warnings.json").write_text(
-        json.dumps(WARNINGS, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(f"Đã lưu {{OUT_PATH}} (builder warnings: {{len(WARNINGS)}})")
-    return OUT_PATH
-
 
 if __name__ == "__main__":
-    build()
+    compose_booklet(
+        HERE / "booklet{book_num}_data.json",
+        HERE.parent.parent / "dist" / "b{book_pad}" / "Giao_trinh_Cuon{book_num}_Hoan_chinh.docx",
+        book_title="IZUMI BOOK　Cuốn {book_num}",
+        learned_kanji="{learned_kanji}",
+    )
 '''
 
 
@@ -340,7 +247,7 @@ def codify(docx_path: Path, book_num: int, level: str = "N5") -> tuple[Path, Pat
     out_dir = Path("booklets") / f"b{book_pad}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    blocks = extract_docx_blocks(docx_path)
+    blocks = extract_docx_blocks(docx_path, out_dir / "media")
     data_path = out_dir / f"booklet{book_num}_data.json"
     data_path.write_text(json.dumps(blocks, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -364,7 +271,7 @@ def main() -> int:
     parser.add_argument("--level", default="N5", help="JLPT level (default: N5)")
     args = parser.parse_args()
     data_path, builder_path = codify(args.docx_path, args.book, args.level)
-    for w in RUBY_WARNINGS:
+    for w in CODIFY_WARNINGS:
         print(f"[codify warning] {w}")
     print(f"Codified B{args.book:02d}: {data_path} + {builder_path}")
     return 0

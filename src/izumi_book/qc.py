@@ -43,6 +43,91 @@ class AuditReport:
         }
 
 
+def _style_names(zf: zipfile.ZipFile) -> Dict[str, str]:
+    """style ID -> style name (Word may rename the ID GT_Section to GTSection)."""
+    if "word/styles.xml" not in zf.namelist():
+        return {}
+    out = {}
+    for st in ET.fromstring(zf.read("word/styles.xml")).iter(f"{W}style"):
+        name = st.find(f"{W}name")
+        if name is not None:
+            out[st.get(f"{W}styleId", "")] = name.get(f"{W}val", "")
+    return out
+
+
+def _fills(row: ET.Element) -> List[Optional[str]]:
+    out = []
+    for tc in row.findall(f"{W}tc"):
+        shd = tc.find(f"{W}tcPr/{W}shd")
+        out.append(shd.get(f"{W}fill") if shd is not None else None)
+    return out
+
+
+def audit_structure(doc_root: ET.Element, names: Dict[str, str], stats: Dict[str, int]) -> tuple[List[str], List[str]]:
+    """Publishing checks: will Word open it, is there a visible hierarchy, is the rhythm clean?"""
+    errors: List[str] = []
+    warnings: List[str] = []
+
+    broken = 0
+    for tc in doc_root.iter(f"{W}tc"):
+        blocks = [c for c in tc if c.tag != f"{W}tcPr"]
+        if not blocks or blocks[-1].tag != f"{W}p":
+            broken += 1
+    stats["cells_without_paragraph"] = broken
+    if broken:
+        errors.append(f"{broken} table cells do not end with a paragraph: Word reports the file as corrupted")
+
+    body = doc_root.find(f"{W}body")
+    blocks = list(body) if body is not None else []
+
+    def style(p: ET.Element) -> str:
+        ps = p.find(f"{W}pPr/{W}pStyle")
+        return names.get(ps.get(f"{W}val", ""), ps.get(f"{W}val", "")) if ps is not None else "Normal"
+
+    styles = [style(b) if b.tag == f"{W}p" else "" for b in blocks]
+    stats["section_headings"] = styles.count("GT_Section")
+    stats["lesson_titles"] = styles.count("GT_LessonTitle")
+
+    banners = [i for i, b in enumerate(blocks) if b.tag == f"{W}tbl" and len(b.findall(f"{W}tr")) == 1
+               and _fills(b.find(f"{W}tr")) == ["C8102E", "1F5FAD"]]
+    stats["lesson_banners"] = len(banners)
+    if banners and not stats["section_headings"]:
+        errors.append("Flat hierarchy: lessons found but no GT_Section heading (style names lost?)")
+    for i in banners:
+        following = [k for k in range(i + 1, len(blocks)) if _collect_visible_text(blocks[k]).strip()][:1]
+        if not following or styles[following[0]] != "GT_LessonTitle":
+            errors.append("Lesson banner is not followed by its GT_LessonTitle")
+        elif any(b.find(f"{W}pPr/{W}sectPr") is not None for b in blocks[i:following[0]]):
+            errors.append("Lesson banner and its title are in different sections")
+
+    touching = sum(1 for a, b in zip(blocks, blocks[1:]) if a.tag == b.tag == f"{W}tbl")
+    stats["touching_tables"] = touching
+    if touching:
+        errors.append(f"{touching} pairs of tables touch: Word merges them into one grid")
+
+    stray = 0
+    for b, st in zip(blocks, styles):
+        if b.tag != f"{W}p" or st == "GT_Spacer" or _collect_visible_text(b).strip():
+            continue
+        if not any(next(b.iter(f"{W}{t}"), None) is not None for t in ("drawing", "pict", "br", "sectPr", "object")):
+            stray += 1
+    stats["stray_empty_paragraphs"] = stray
+    if stray:
+        warnings.append(f"{stray} empty paragraphs used as spacing (save through postprocess.save_docx)")
+
+    no_repeat = 0
+    for tbl in doc_root.iter(f"{W}tbl"):
+        rows = tbl.findall(f"{W}tr")
+        cells = rows[0].findall(f"{W}tc") if rows else []
+        labelled = [f for f, c in zip(_fills(rows[0]), cells) if _collect_visible_text(c).strip()] if rows else []
+        if len(rows) > 6 and len(cells) > 1 and labelled and all(f == "E3EEF9" for f in labelled):
+            if rows[0].find(f"{W}trPr/{W}tblHeader") is None:
+                no_repeat += 1
+    if no_repeat:
+        warnings.append(f"{no_repeat} long tables do not repeat their header row on the next page")
+    return errors, warnings
+
+
 def _collect_visible_text(root: ET.Element) -> str:
     return "".join(t.text or "" for t in root.iter(f"{W}t"))
 
@@ -91,6 +176,10 @@ def audit_docx(
         stats["cant_split_rows"] = cant_split_ok
         if trs and cant_split_ok < len(trs):
             errors.append(f"w:cantSplit missing on {len(trs) - cant_split_ok}/{len(trs)} table rows")
+
+        s_errors, s_warnings = audit_structure(doc_root, _style_names(zf), stats)
+        errors += s_errors
+        warnings += s_warnings
 
         rubies = list(doc_root.iter(f"{W}ruby"))
         stats["ruby_count"] = len(rubies)
