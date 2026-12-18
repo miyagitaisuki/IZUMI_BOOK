@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import sys
 from pathlib import Path
 
@@ -9,7 +8,7 @@ SAMPLE_DIR = Path(__file__).resolve().parents[1] / "examples" / "sample_lesson"
 if str(SAMPLE_DIR) not in sys.path:
     sys.path.insert(0, str(SAMPLE_DIR))
 
-from build_sample_lesson import build_sample  # noqa: E402
+from build_sample_lesson import build_sample
 
 
 def test_sample_lesson_build_and_qc_pass(tmp_path):

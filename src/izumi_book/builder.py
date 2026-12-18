@@ -1,18 +1,33 @@
-# -*- coding: utf-8 -*-
-import re, os, zipfile, shutil, tempfile
-from docx import Document
-from docx.shared import Pt, Cm, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING
-from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.style import WD_STYLE_TYPE
-from docx.enum.section import WD_SECTION
-from docx.oxml.ns import qn
-from docx.oxml import OxmlElement, parse_xml
+import re
 
-from .design import (  # noqa: F401  (re-exported: booklet scripts do `from izumi_book.builder import *`)
-    BLUE, BLUE_DARK, BLUE_LIGHT, BLUE_WASH, COLUMNS_AUDIO, COLUMNS_BANNER, COLUMNS_CULTURE,
-    COLUMNS_SELF_EVAL, COLUMNS_VOCAB, CONTENT_W, FONT_JP, FONT_VN, GREY, HAIRLINE,
-    PLACEHOLDER_FILL, RED, RED_WASH, STYLE_SPECS,
+from docx import Document
+from docx.enum.section import WD_SECTION
+from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
+
+from .design import (
+    BLUE,
+    BLUE_DARK,
+    BLUE_LIGHT,
+    BLUE_WASH,
+    COLUMNS_AUDIO,
+    COLUMNS_BANNER,
+    COLUMNS_CULTURE,
+    COLUMNS_SELF_EVAL,
+    COLUMNS_VOCAB,
+    CONTENT_W,
+    FONT_JP,
+    FONT_VN,
+    GREY,
+    HAIRLINE,
+    PLACEHOLDER_FILL,
+    RED,
+    RED_WASH,
+    STYLE_SPECS,
 )
 
 RUBY_RATIO = 0.66
@@ -131,7 +146,7 @@ def _rpr(size=None, bold=None, color=None, italic=None):
     if size:
         for tag in ("w:sz", "w:szCs"):
             s = OxmlElement(tag)
-            s.set(qn("w:val"), str(int(round(size * 2))))
+            s.set(qn("w:val"), str(round(size * 2)))
             rpr.append(s)
     return rpr
 
@@ -148,9 +163,9 @@ def _plain_run(p, text, size, bold, color, italic):
     return r
 
 def _ruby_run(p, base, reading, size, bold, color):
-    base_hps = int(round(size * 2))
-    rt_hps = max(int(round(base_hps * RUBY_RATIO)), int(RUBY_MIN_PT * 2))
-    raise_hps = int(round(0.85 * base_hps + 0.3 * rt_hps))
+    base_hps = round(size * 2)
+    rt_hps = max(round(base_hps * RUBY_RATIO), int(RUBY_MIN_PT * 2))
+    raise_hps = round(0.85 * base_hps + 0.3 * rt_hps)
     r = OxmlElement("w:r")
     ruby = OxmlElement("w:ruby")
     pr = OxmlElement("w:rubyPr")

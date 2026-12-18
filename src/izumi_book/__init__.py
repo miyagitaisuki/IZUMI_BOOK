@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """IZUMI BOOK — Unified Textbook Engine, QC Auditor & Ecosystem Contracts."""
 
 from .config import BookConfig, load_config
@@ -8,12 +7,12 @@ from .qc import AuditReport, audit_docx
 __version__ = "0.1.0"
 
 __all__ = [
-    "__version__",
+    "AuditReport",
     "BookConfig",
-    "load_config",
+    "__version__",
+    "audit_docx",
     "ensure_all_tables_cant_split",
+    "load_config",
     "patch_font_table",
     "save_docx",
-    "AuditReport",
-    "audit_docx",
 ]

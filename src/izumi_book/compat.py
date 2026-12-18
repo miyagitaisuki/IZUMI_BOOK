@@ -1,11 +1,9 @@
-# -*- coding: utf-8 -*-
 """Compatibility layer for running legacy booklet scripts against izumi_book."""
 from __future__ import annotations
 
 import runpy
 import sys
 from pathlib import Path
-from typing import Optional
 
 from . import builder, kanji
 
@@ -15,7 +13,7 @@ def install_legacy_aliases() -> None:
     sys.modules["gt_kanji"] = kanji
 
 
-def run_legacy_script(script_path: str | Path, extra_sys_path: Optional[str | Path] = None) -> None:
+def run_legacy_script(script_path: str | Path, extra_sys_path: str | Path | None = None) -> None:
     install_legacy_aliases()
     sp = Path(script_path).resolve()
     parent = str(sp.parent)

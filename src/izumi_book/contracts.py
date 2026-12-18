@@ -1,10 +1,9 @@
-# -*- coding: utf-8 -*-
 """Canonical Lesson Contract v1 & Ecosystem Exporters (IZUMI_STUDIO_RUST/textts & demix/QBank)."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import jsonschema
 
@@ -13,18 +12,18 @@ from .config import ALLOWED_AUDIO_ENGINE
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "lesson_contract.v1.schema.json"
 
 
-def load_schema() -> Dict[str, Any]:
+def load_schema() -> dict[str, Any]:
     return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
-def validate_lesson_contract(contract: Dict[str, Any]) -> None:
+def validate_lesson_contract(contract: dict[str, Any]) -> None:
     schema = load_schema()
     jsonschema.validate(instance=contract, schema=schema)
     if contract.get("audio_manifest", {}).get("engine") != ALLOWED_AUDIO_ENGINE:
         raise ValueError(f"audio_manifest.engine must be '{ALLOWED_AUDIO_ENGINE}'")
 
 
-def export_lesson_contract(contract: Dict[str, Any], out_path: str | Path) -> Path:
+def export_lesson_contract(contract: dict[str, Any], out_path: str | Path) -> Path:
     validate_lesson_contract(contract)
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -32,7 +31,7 @@ def export_lesson_contract(contract: Dict[str, Any], out_path: str | Path) -> Pa
     return out
 
 
-def export_studio_manifest(contract: Dict[str, Any], out_path: str | Path) -> Path:
+def export_studio_manifest(contract: dict[str, Any], out_path: str | Path) -> Path:
     """Export manifest for IZUMI_STUDIO_RUST & textts (AivisSpeech + IMEJI/Remotion)."""
     validate_lesson_contract(contract)
     manifest = {
@@ -47,8 +46,9 @@ def export_studio_manifest(contract: Dict[str, Any], out_path: str | Path) -> Pa
         "audio_engine": ALLOWED_AUDIO_ENGINE,
         "studio_hosts": ["Izumi", "Hana", "Fumi"],
         "art_direction": "Lemo-Opuscar",
-        "tracks": contract["audio_manifest"]["tracks"],
-        "illustration_cues": contract["illustration_cues"],
+        # Optional in the contract since 2026-12, still always present for the consumer.
+        "tracks": [{**t, "title": t.get("title", "")} for t in contract["audio_manifest"]["tracks"]],
+        "illustration_cues": [{**c, "ratio": c.get("ratio", "")} for c in contract["illustration_cues"]],
         "dialogues": contract["dialogues"],
     }
     out = Path(out_path)
@@ -57,7 +57,7 @@ def export_studio_manifest(contract: Dict[str, Any], out_path: str | Path) -> Pa
     return out
 
 
-def export_qbank_chapter_scope(contract: Dict[str, Any], out_path: str | Path) -> Path:
+def export_qbank_chapter_scope(contract: dict[str, Any], out_path: str | Path) -> Path:
     """Export chapter scope & quiz seeds for demix / QBank."""
     validate_lesson_contract(contract)
     scope = {

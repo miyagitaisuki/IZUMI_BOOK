@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Public Demo Lesson Data for IZUMI BOOK (original open sample, 0 copyrighted content)."""
 
 SAMPLE_SYLLABUS = {

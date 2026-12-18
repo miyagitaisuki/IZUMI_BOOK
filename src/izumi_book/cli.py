@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """CLI for IZUMI BOOK."""
 from __future__ import annotations
 
@@ -6,17 +5,27 @@ import argparse
 import json
 import runpy
 import sys
+import zipfile
 from pathlib import Path
-from typing import List, Optional
 
-from .contracts import export_lesson_contract, export_qbank_chapter_scope, export_studio_manifest
+import jsonschema
+
+from .bake import BAKE_FORMAT, BakeDoubt, BakeError, bake_book, load_registry, registry_lock, write_json
+from .contracts import (
+    export_lesson_contract,
+    export_qbank_chapter_scope,
+    export_studio_manifest,
+    validate_lesson_contract,
+)
+from .preflight import run_preflight
+from .publication import load_publication, publish
 from .qc import audit_docx
 
 
 def _cmd_qc(args: argparse.Namespace) -> int:
     # Ingest builder warnings from the sidecar written next to the built DOCX
     # (or an explicit --warnings-file), so QC surfaces build-time furigana/kanji checks.
-    builder_warnings: Optional[List[str]] = None
+    builder_warnings: list[str] | None = None
     warnings_path = (
         Path(args.warnings_file).resolve()
         if args.warnings_file
@@ -43,25 +52,98 @@ def _cmd_qc(args: argparse.Namespace) -> int:
     return 0 if report.passed else 1
 
 
-def _cmd_export_contract(args: argparse.Namespace) -> int:
-    src = Path(args.lesson_source).resolve()
-    out_dir = Path(args.out_dir).resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
+def _load_contract(source: str | Path) -> dict:
+    src = Path(source).resolve()
     if src.suffix == ".json":
-        contract = json.loads(src.read_text(encoding="utf-8"))
-    elif src.suffix == ".py":
+        return json.loads(src.read_text(encoding="utf-8"))
+    if src.suffix == ".py":
         ns = runpy.run_path(str(src))
         if "LESSON_CONTRACT" not in ns:
-            raise RuntimeError(f"{src} must define LESSON_CONTRACT dict")
-        contract = ns["LESSON_CONTRACT"]
-    else:
-        raise ValueError(f"Unsupported lesson source: {src}")
+            raise ValueError(f"{src} must define LESSON_CONTRACT dict")
+        return ns["LESSON_CONTRACT"]
+    raise ValueError(f"Unsupported lesson source: {src}")
 
+
+def _cmd_export_contract(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    contract = _load_contract(args.lesson_source)
     c_path = export_lesson_contract(contract, out_dir / "lesson_contract.json")
     s_path = export_studio_manifest(contract, out_dir / "studio_manifest.json")
     q_path = export_qbank_chapter_scope(contract, out_dir / "qbank_chapter_scope.json")
     print(f"Exported:\n  - {c_path}\n  - {s_path}\n  - {q_path}")
     return 0
+
+
+def _load_baked(path: str | Path) -> dict:
+    book = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(book, dict) or book.get("bake_format") != BAKE_FORMAT or not {"lessons", "kanji", "appendix"} <= set(book):
+        raise BakeError(f"{path} is not a baked book of format {BAKE_FORMAT} (run izumi-book bake)")
+    parts = (book, {"booklet_no", "jlpt_level"}), (book["kanji"], {"prior", "taught", "total"}), (book["appendix"], set("ABCDEF"))
+    if not all(isinstance(x, dict) and keys <= set(x) for x, keys in parts) or not isinstance(book["lessons"], list):
+        raise BakeError(f"{path} is damaged: bake the book again")
+    if not book["lessons"]:
+        raise BakeError(f"{path} has no lesson")
+    for i, lesson in enumerate(book["lessons"], 1):
+        try:
+            validate_lesson_contract(lesson)
+        except jsonschema.ValidationError as exc:
+            raise BakeError(f"{path}: lesson {i}: {exc.json_path}: {exc.message[:200]}") from exc
+        if "question_items" not in lesson["reading"]:
+            raise BakeError(f"{path}: lesson {i} was not baked")
+    return book
+
+
+def _cmd_bake(args: argparse.Namespace) -> int:
+    if not args.new_registry and not Path(args.registry).exists():
+        # A mistyped path would silently issue new IDs for the whole book.
+        raise BakeError(f"{args.registry} does not exist. First bake of this book: add --new-registry")
+    with registry_lock(args.registry):
+        return _bake(args)
+
+
+def _bake(args: argparse.Namespace) -> int:
+    registry_path, out_dir = Path(args.registry), Path(args.out_dir)
+    registry = load_registry(registry_path) if registry_path.exists() else None
+    prior = "".join(k["char"] for p in args.prior for k in _load_baked(p)["kanji"]["taught"])
+    result = bake_book([_load_contract(s) for s in args.lessons], registry, prior_kanji=prior,
+                       accept_new_ids=args.accept_new_ids)
+    # The registry goes first: baked files holding unregistered IDs would be worse than none.
+    write_json(result.registry, registry_path)
+    for lesson in result.book["lessons"]:
+        write_json(lesson, out_dir / lesson["stable_id"] / "baked_lesson.json")
+    book_path = write_json(result.book, out_dir / "baked_book.json")
+    kanji = result.book["kanji"]
+    print(f"[IZUMI BOOK BAKE] {len(result.book['lessons'])} lesson(s) | kanji {kanji['total']}/{kanji['series_target']} | {book_path}")
+    for w in result.warnings:
+        print(f"  WARN : {w}")
+    return 0
+
+
+def _cmd_publish(args: argparse.Namespace) -> int:
+    built = publish(_load_baked(args.baked_book), load_publication(args.publication), args.out_dir, args.target)
+    for name, files in built.items():
+        for f in files:
+            print(f"[IZUMI BOOK PUBLISH] {name} | {f}")
+    return 0
+
+
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    spec = load_publication(args.publication).print_spec if args.publication else None
+    report = run_preflight(_load_baked(args.baked_book)["lessons"], print_spec=spec, docx_paths=args.docx, strict=args.strict)
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"[IZUMI BOOK PREFLIGHT] {'PASS' if report.passed else 'FAIL'} | {report.stats}")
+        if spec is None:
+            print("  NOTE : no print spec was checked (--publication with a print_spec)")
+        if not args.docx:
+            print("  NOTE : no DOCX was scanned for raw ruby (--docx)")
+        for e in report.errors:
+            print(f"  ERROR: {e}")
+        for w in report.warnings:
+            print(f"  WARN : {w}")
+    return 0 if report.passed else 1
 
 
 def _cmd_relayout(args: argparse.Namespace) -> int:
@@ -112,6 +194,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--out-dir", required=True, help="Output directory")
     p_exp.set_defaults(func=_cmd_export_contract)
 
+    p_bk = sub.add_parser("bake", help="Lesson contracts -> baked_book.json with permanent stable IDs")
+    p_bk.add_argument("lessons", nargs="+", help="All lessons of one booklet (.json, or .py with LESSON_CONTRACT)")
+    p_bk.add_argument("--registry", required=True, help="ID registry of the booklet; keep it with the private book data")
+    p_bk.add_argument("--out-dir", required=True, help="Output directory")
+    p_bk.add_argument("--prior", nargs="*", default=[], help="baked_book.json of earlier booklets, for cumulative kanji")
+    p_bk.add_argument("--new-registry", action="store_true", help="Create the registry (first bake of a booklet only)")
+    p_bk.add_argument("--accept-new-ids", action="store_true", help="Confirm that look-alike items really are new items")
+    p_bk.set_defaults(func=_cmd_bake)
+
+    p_pb = sub.add_parser("publish", help="Build the editions of book_publication.yaml from a baked book")
+    p_pb.add_argument("publication", help="Path to book_publication.yaml")
+    p_pb.add_argument("--baked-book", required=True, help="baked_book.json")
+    p_pb.add_argument("--out-dir", required=True, help="Output directory, one folder per target")
+    p_pb.add_argument("--target", action="append", help="Build only this target (repeatable)")
+    p_pb.set_defaults(func=_cmd_publish)
+
+    p_pf = sub.add_parser("preflight", help="Release gate: print spec, alt text, raw ruby, stable IDs, 4 goals / 5 kanji")
+    p_pf.add_argument("baked_book", help="baked_book.json")
+    p_pf.add_argument("--publication", help="book_publication.yaml whose print_spec is checked")
+    p_pf.add_argument("--docx", nargs="*", default=[], help="Built DOCX files to scan for raw ruby")
+    p_pf.add_argument("--strict", action="store_true", help="A lesson without 4 goals / 5 kanji is an error, not a warning")
+    p_pf.add_argument("--json", action="store_true", help="Output JSON")
+    p_pf.set_defaults(func=_cmd_preflight)
+
     p_rl = sub.add_parser("relayout", help="Repair structure/spacing of an existing DOCX into a new file")
     p_rl.add_argument("docx_path", help="Source .docx (never modified)")
     p_rl.add_argument("--out", required=True, help="Output .docx")
@@ -123,10 +229,25 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
+    """Exit codes: 0 done, 1 failed, 2 wrong arguments, 3 bake needs the author's decision (nothing saved)."""
+    for stream in (sys.stdout, sys.stderr):  # a legacy code page cannot print kanji: the command would die half-way
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     parser = build_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except BakeDoubt as exc:
+        print(f"DECISION NEEDED: {exc}", file=sys.stderr)
+        return 3
+    except jsonschema.ValidationError as exc:
+        print(f"ERROR: lesson contract: {exc.json_path}: {exc.message[:200]}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, SyntaxError, zipfile.BadZipFile) as exc:
+        # ValueError: BakeError, PublicationError, broken JSON or encoding. SyntaxError: a broken .py lesson or XML part.
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

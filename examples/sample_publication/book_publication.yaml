@@ -1,0 +1,24 @@
+# Mẫu cấu hình phát hành. Giải thích từng trường: docs/WORKFLOW_AND_QC.md, mục 4.
+book_id: IZUMI_N5_B01
+edition: "1.0.0"
+print_spec: print_spec.yaml
+targets:
+  docx_student:
+    format: docx
+    audience: student
+    medium: print
+    show_answers: false
+    show_teacher_notes: false
+    furigana_mode: progressive
+  docx_teacher:
+    format: docx
+    audience: teacher
+    medium: screen
+    show_answers: true
+    show_teacher_notes: true
+    furigana_mode: full
+  qbank:
+    format: qbank_json
+    include_explanations: true
+  audio:
+    format: studio_manifest

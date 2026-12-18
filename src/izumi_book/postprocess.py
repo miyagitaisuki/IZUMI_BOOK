@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """DOCX post-processing: w:cantSplit enforcement and idempotent UD Digi Kyokasho NP fontTable.xml patching."""
 from __future__ import annotations
 

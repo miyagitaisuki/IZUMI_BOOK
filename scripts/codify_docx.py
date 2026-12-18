@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Codify a reference DOCX booklet into editable JSON data + IZUMI BOOK builder.
 
 Extracts content only: Japanese text, <w:ruby> furigana (as 漢字{かんじ}), paragraph styles
@@ -9,8 +8,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 from izumi_book.builder import STYLE_SPECS

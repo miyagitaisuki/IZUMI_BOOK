@@ -14,6 +14,17 @@ Tài liệu này là **Single Source of Truth** hợp nhất toàn bộ quy chu�
 - Đường kẻ của `GT_LessonTitle` và `GT_Section` thuộc về style; không gọi thêm `_p_border` cho tiêu đề.
 - Chữ Nhật không in nghiêng; chú thích hình dùng `GT_Caption`.
 
+### Nhấn mạnh theo ngữ nghĩa (`tone`)
+Dữ liệu bài học chỉ ghi ý nghĩa, không ghi mã màu hay XML. Renderer chọn cách thể hiện theo token trong `design.py`:
+
+| `tone` | Dùng cho | Thể hiện |
+| :--- | :--- | :--- |
+| `alert` | Dấu `※`, dạng dễ sai, từ khóa của ghi chú | **Đậm** + token `RED` |
+| `muted` | Chú giải phụ, hướng dẫn đọc nhãn | Token `GREY` |
+| (không ghi) | Phần còn lại | Theo style của đoạn |
+
+`alert` luôn kèm chữ đậm để vẫn nhận ra khi in đen trắng. Cú pháp: `[{"text": "※ ", "tone": "alert"}, {"text": "phần còn lại"}]`; đoạn không cần nhấn mạnh viết chuỗi thường.
+
 ## 2. Checklist 14 Điểm Format Parity (N5–N4)
 1. **Ngắt Section trang lẻ (`start_section(..., lesson_no=1..8)`):** Tự động vẽ Tab đỏ mép trang (`課 1`..`課 8`) và chân trang chẵn/lẻ đối xứng. Cấm dùng `add_page_break()` thay cho `start_section()`.
 2. **Đầu sách (`Mục lục · Nhân vật`):** Bảng Mục lục 3 cột ẩn viền + Bảng Nhân vật 4 cột có ảnh chân dung `.png` và hộp `"Phong cách vẽ chung"`.
