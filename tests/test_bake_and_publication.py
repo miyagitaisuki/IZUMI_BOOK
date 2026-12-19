@@ -370,14 +370,9 @@ def leaks(folder, answers):
                         assert zf.read(name) == TEMPLATE_THUMBNAIL
                         continue
                     if name.startswith("word/media/") and name.endswith(".png"):
-                        from izumi_book.builder import _make_gradient_png
-                        from izumi_book.design import GRADIENT_BLUE_WHITE, GRADIENT_GEMINI
+                        from izumi_book.builder import allowed_decorative_pngs
 
-                        allowed_pngs = {
-                            _make_gradient_png(GRADIENT_GEMINI),
-                            _make_gradient_png(GRADIENT_BLUE_WHITE),
-                        }
-                        assert zf.read(name) in allowed_pngs, f"unexpected media image: {name}"
+                        assert zf.read(name) in allowed_decorative_pngs(), f"unexpected media image: {name}"
                         continue
                     assert name.endswith((".xml", ".rels")), f"part not scanned: {name}"
                     root = ET.fromstring(zf.read(name))

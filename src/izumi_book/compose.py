@@ -11,6 +11,7 @@ Block format v2 (v1 files, without the optional keys, still build):
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 from collections.abc import Iterable
@@ -20,41 +21,57 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm
+from docx.shared import Cm, Pt
 
 from . import builder as gb
 from .design import (
+    AMBER_ACCENT,
+    AMBER_DARK,
+    AMBER_WASH,
     BLUE,
     BLUE_DARK,
-    BLUE_LIGHT,
     COLUMNS_AUDIO,
     COLUMNS_BANNER,
     COLUMNS_CULTURE,
     COLUMNS_KANJI_CARD,
     COLUMNS_TOC,
     CONTENT_W,
+    FONT_VN_LIGHT,
+    FONT_VN_SEMIBOLD,
     GRADIENT_GEMINI,
+    GREEN_ACCENT,
     GREEN_DARK,
     GREEN_WASH,
     GREY,
     HAIRLINE,
     KANJI_BOX_CM,
+    KANJI_ROW_CM,
     LEGACY_BLUE,
-    LEGACY_BLUE_LIGHT,
     LEGACY_PLACEHOLDER_FILL,
     LEGACY_RED,
     PLACEHOLDER_FILL,
     RED,
+    ROLE_PASTELS,
+    ROLES,
     TABLE_COLUMNS,
 )
+from .postprocess import save_docx
 
 _BANNER_LEFT = {RED, LEGACY_RED}
 _BANNER_RIGHT = {BLUE, BLUE_DARK, LEGACY_BLUE}
-_LIGHT_FILLS = {BLUE_LIGHT, LEGACY_BLUE_LIGHT, GREEN_WASH}
+_LIGHT_FILLS = ROLE_PASTELS
 _PH_FILLS = {PLACEHOLDER_FILL, LEGACY_PLACEHOLDER_FILL}
-from .postprocess import save_docx
+_VOCAB_TABLE_HEADS = {
+    ("Nhóm", "ことば", "Nghĩa", "＊"),
+    ("Từ", "Cách đọc", "Nghĩa"),
+    ("Từ ghép (JLPT)", "Cách đọc", "Nghĩa tiếng Việt"),
+    ("Tôi có thể…", "◎ Tốt", "○ Được", "△ Chưa"),
+    ("Tôi có thể…", "◎", "○", "△"),
+    ("Mục tiêu Can-do", "Đánh giá"),
+}
 
 _LESSON_RE = re.compile(r"第\s*(\d{1,2})\s*課")
+_BAI_RE = re.compile(r"B\s*À\s*I", re.IGNORECASE)
 _CJK_RE = re.compile(r"[぀-ヿ㐀-鿿]")
 _SECTION_RE = re.compile(
     r"^([1-9])[\s　]+(\S*(?:かいわ|ことば|ぶんぽう|ノート|れんしゅう|よみかき|ぶんか|じこひょうか|ひょう|あいさつ)\S*)"
@@ -66,7 +83,7 @@ _TAIL_RE = re.compile(
     r"\s*(♪\s?\d+-\d+(?:\s*[–-]\s*♪?\s?\d+-\d+)?|[①②③]\s*(?:Cơ bản|Vận dụng|Giao tiếp))\s*$"
 )
 _CAPTION_RE = re.compile(r"^Hình\s+\d+[.\-]\d+\s*[:：]")
-_RED_HEADS = ("Mục tiêu bài học", "Từ vựng của bài")
+_GREEN_HEADS = ("Mục tiêu bài học", "Từ vựng của bài")
 
 
 # --- helpers ----------------------------------------------------------------------------------
@@ -115,7 +132,6 @@ def write_rich(p, block: dict, check: bool = True, bold: bool | None = None, col
             left -= len(part)
             if not part:
                 break
-            # Slanted kana/kanji are illegible in a textbook face: italics are for Vietnamese only.
             italic = True if fmt.get("i") and not _CJK_RE.search(part) else None
             gb.add_text(p, part, bold=True if fmt.get("b") else bold, italic=italic,
                         color=fmt.get("color") or color, check=False)
@@ -124,8 +140,16 @@ def write_rich(p, block: dict, check: bool = True, bold: bool | None = None, col
     else:
         gb.add_text(p, text, bold=bold, color=color, check=check)
     for tail in tails:
-        tail = re.sub(r"\s", "\u00a0", tail)  # a signpost never breaks across lines
-        gb.add_text(p, " " + tail, size=10.5, bold=True, color=RED if tail.startswith("♪") else BLUE, check=False)
+        tail = re.sub(r"\s", "\u00a0", tail)
+        gb.add_text(
+            p,
+            " " + tail,
+            size=10,
+            bold=True,
+            color=RED if tail.startswith("♪") else GREEN_ACCENT,
+            check=False,
+            vn_font=FONT_VN_SEMIBOLD,
+        )
     return p
 
 
@@ -169,7 +193,10 @@ def classify_table(block: dict) -> str:
     first = rows[0]
     fills = [c.get("fill") for c in first]
     if len(rows) == 1:
-        if len(fills) == 2 and fills[0] in _BANNER_LEFT and fills[1] in _BANNER_RIGHT:
+        if len(fills) == 2 and (
+            (fills[0] in _BANNER_LEFT and fills[1] in _BANNER_RIGHT)
+            or (_LESSON_RE.search(_cell_text(first[0])) and _BAI_RE.search(_cell_text(first[1])))
+        ):
             return "banner"
         if len(first) == 1:
             if fills[0] in _PH_FILLS:
@@ -185,7 +212,7 @@ def classify_table(block: dict) -> str:
             return "note"
         if fills[0] in _LIGHT_FILLS and len(_strip_ruby(_cell_text(first[0]))) == 1:
             return "kanji"
-        if len(first) == 2 and fills[0] is None and fills[1] in _PH_FILLS:
+        if len(first) == 2 and fills[0] in (None, AMBER_WASH) and fills[1] in _PH_FILLS:
             return "audio" if "[QR" in _cell_text(first[1]) else "culture"
     return "data"
 
@@ -201,25 +228,37 @@ def _new_table(doc, rows: int, widths):
 
 
 def _render_banner(doc, block):
-    gb.gradient_bar(doc, CONTENT_W, height_pt=4.5, colors=GRADIENT_GEMINI)
     left, right = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_BANNER)
-    for cell, data, fill in ((t.cell(0, 0), left, RED), (t.cell(0, 1), right, BLUE_DARK)):
+    m = _LESSON_RE.search(_cell_text(left))
+    lesson_no = m.group(1) if m else "0"
+    gb._style_banner_table(t, lesson_no)
+
+    for idx, (cell, data) in enumerate(((t.cell(0, 0), left), (t.cell(0, 1), right))):
         gb._clear(cell)
-        gb.cell_margins(cell, 80, 80, 160, 160)
-        _valign(cell)
-        gb.shade(cell, fill)
+        gb.cell_margins(cell, 0, 80, 120, 140)
+        _valign(cell, "top")
         p = gb.para(cell, "GT_Body")
-        p.paragraph_format.space_after = 0
+        p.paragraph_format.space_before = Pt(7 if idx == 0 else 11)
+        p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.keep_with_next = True
         text = " ".join(x["text"].strip() for x in _cell_paras(data))
-        if fill == RED:
+        if idx == 0:
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            gb._add_behind_picture(p, gb._make_banner_bg_png(), CONTENT_W, 1.6, f"BannerBg {lesson_no}")
             for part in re.split(r"(\d+)", text):
                 if part:
-                    gb.add_text(p, part, size=26 if part.isdigit() else 14, bold=True, color="FFFFFF", check=False)
+                    gb.add_text(
+                        p,
+                        part,
+                        size=24 if part.isdigit() else 14,
+                        bold=True,
+                        color="FFFFFF",
+                        check=False,
+                        vn_font=FONT_VN_SEMIBOLD if part.isdigit() else None,
+                    )
         else:
-            gb.add_text(p, text, size=18, bold=True, color="FFFFFF", check=False)
+            gb.add_text(p, text, size=18, bold=True, color="FFFFFF", check=False, vn_font=FONT_VN_SEMIBOLD)
 
 
 def _render_audio(doc, block):
@@ -229,9 +268,17 @@ def _render_audio(doc, block):
     edge = (6, BLUE)
     gb._clear(a)
     for i, blk in enumerate(_cell_paras(info)):
-        gb.para(a, "GT_Note", blk["text"], bold=i == 0, color=BLUE_DARK if i == 0 else GREY, check=False)
+        gb.para(
+            a,
+            "GT_Note",
+            blk["text"],
+            bold=i == 0,
+            color=BLUE_DARK if i == 0 else GREY,
+            check=False,
+            vn_font=None if i == 0 else FONT_VN_LIGHT,
+        )
     _fill_cell(b, qr, "GT_Placeholder", style="GT_Placeholder")
-    gb.cell_borders(a, top=edge, bottom=edge, left=edge)
+    gb.cell_borders(a, top=edge, bottom=edge, left=(18, BLUE))
     gb.cell_borders(b, top=edge, bottom=edge, right=edge)
     gb.shade(b, PLACEHOLDER_FILL)
     for c in (a, b):
@@ -242,11 +289,10 @@ def _render_audio(doc, block):
 
 def _render_box(doc, block, kind: str):
     data = block["rows"][0][0]
-    cell = gb.box(doc, {"pattern": "pattern", "note": "note"}.get(kind, "culture"))
+    cell = gb.box(doc, {"pattern": "pattern", "note": "note", "reading": "vocab"}.get(kind, "culture"))
     for blk in _cell_paras(data):
         st = blk.get("style", "GT_Note")
         if st in ("GT_TableText", "GT_Body"):
-            # A formula is centred and large; prose that shares the box with it is not.
             is_formula = kind == "pattern" and len(_strip_ruby(blk["text"])) <= 60
             st = "GT_Pattern" if is_formula else "GT_Note"
         if kind == "reading" and st == "GT_Note" and _is_japanese_passage([blk]):
@@ -267,9 +313,8 @@ def _render_placeholder(doc, block):
     cell = t.cell(0, 0)
     for p in _fill_cell(cell, data, "GT_Placeholder", style="GT_Placeholder"):
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    edge = (6, BLUE)
     gb.shade(cell, PLACEHOLDER_FILL)
-    gb.cell_borders(cell, top=edge, bottom=edge, left=edge, right=edge)
+    gb.cell_borders(cell, top=(12, GRADIENT_GEMINI[0]), bottom=(4, HAIRLINE), left=(4, HAIRLINE), right=(4, HAIRLINE))
     gb.cell_margins(cell, 60, 60, 160, 160)
     _valign(cell)
     _min_height(t.rows[0], height)
@@ -277,38 +322,51 @@ def _render_placeholder(doc, block):
 
 def _render_kanji(doc, block):
     cells = block["rows"][0]
-    n_boxes = len(cells) - 2
-    if n_boxes == 6:
-        widths = COLUMNS_KANJI_CARD
-    else:
-        head = COLUMNS_KANJI_CARD[0]
-        widths = (head,) + ((CONTENT_W - head) / (len(cells) - 1),) * (len(cells) - 1)
-    t = _new_table(doc, 1, widths)
-    heavy, light = (8, GREEN_DARK), (4, HAIRLINE)
-    a = t.cell(0, 0)
-    gb._clear(a)
-    p = gb.para(a, "GT_TableText", _cell_text(cells[0]), size=44, color=GREEN_DARK, check=False)
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    ch = _cell_text(cells[0])
+    t = _new_table(doc, 1, COLUMNS_KANJI_CARD)
+    a, b, c = t.cell(0, 0), t.cell(0, 1), t.cell(0, 2)
+    for cell in (a, b, c):
+        gb._clear(cell)
+        _valign(cell)
+
     gb.shade(a, GREEN_WASH)
-    gb.cell_borders(a, top=heavy, bottom=heavy, left=(18, GREEN_DARK), right=light)
-    gb.cell_margins(a, 40, 40, 60, 60)
-    b = t.cell(0, 1)
-    gb._clear(b)
+    gb.cell_borders(a, top=(6, HAIRLINE), bottom=(6, HAIRLINE), left=(24, GREEN_ACCENT))
+    gb.cell_margins(a, 20, 20, 40, 40)
+    pk = gb.para(a, "GT_TableText", ch, size=34, bold=True, color=GREEN_DARK, check=False)
+    pk.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    pk.paragraph_format.space_before = Pt(0)
+    pk.paragraph_format.space_after = Pt(0)
+    pk.paragraph_format.line_spacing = 1.0
+
+    gb.cell_borders(b, top=(6, HAIRLINE), bottom=(6, HAIRLINE))
+    gb.cell_margins(b, 30, 30, 110, 60)
     for i, blk in enumerate(_cell_paras(cells[1])):
-        gb.para(b, "GT_TableHead" if i == 0 else "GT_TableText", blk["text"], color=GREEN_DARK if i == 0 else None, check=False)
-    gb.cell_borders(b, top=heavy, bottom=heavy, right=light if n_boxes else heavy)
-    gb.cell_margins(b, 40, 40, 100, 60)
-    if not n_boxes:
-        _valign(b)
-    for i in range(n_boxes):
-        c = t.cell(0, 2 + i)
-        _fill_cell(c, cells[2 + i])
-        gb.cell_borders(c, top=heavy, bottom=heavy, left=light, right=heavy if i == n_boxes - 1 else light)
-        gb.cell_margins(c, 0, 0, 0, 0)
-    h = OxmlElement("w:trHeight")
-    h.set(qn("w:val"), str(round(KANJI_BOX_CM * 567)))
-    h.set(qn("w:hRule"), "exact")
-    t.rows[0]._tr.get_or_add_trPr().append(h)
+        p = gb.para(
+            b,
+            "GT_TableHead" if i == 0 else "GT_TableText",
+            blk["text"],
+            size=None if i == 0 else 9.5,
+            color=GREEN_DARK if i == 0 else GREY,
+            check=False,
+        )
+        if i == 0:
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(2)
+
+    gb.cell_borders(c, top=(6, HAIRLINE), bottom=(6, HAIRLINE), right=(6, HAIRLINE))
+    gb.cell_margins(c, 40, 40, 40, 40)
+    pg = gb.para(c, "GT_TableText")
+    pg.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    pg.paragraph_format.space_before = Pt(0)
+    pg.paragraph_format.space_after = Pt(0)
+    pg.paragraph_format.line_spacing = 1.0
+    pic = pg.add_run().add_picture(
+        io.BytesIO(gb._make_kanji_trace_png(GREEN_ACCENT, n=6)),
+        width=Cm(6 * KANJI_BOX_CM),
+        height=Cm(KANJI_BOX_CM),
+    )
+    pic._inline.docPr.set("name", f"KanjiTrace {ch}")
+    _min_height(t.rows[0], KANJI_ROW_CM)
 
 
 def _render_culture(doc, block):
@@ -317,11 +375,12 @@ def _render_culture(doc, block):
     a, b = t.cell(0, 0), t.cell(0, 1)
     _fill_cell(a, body, "GT_Note")
     _fill_cell(b, pic, "GT_Placeholder", style="GT_Placeholder")
-    edge = (6, "BFD4EC")
-    for c in (a, b):
-        gb.cell_borders(c, top=edge, bottom=edge, left=edge, right=edge)
-        gb.cell_margins(c, 100, 100, 140, 140)
+    gb.shade(a, AMBER_WASH)
     gb.shade(b, PLACEHOLDER_FILL)
+    gb.cell_borders(a, left=(24, AMBER_ACCENT), top=(4, HAIRLINE), bottom=(4, HAIRLINE))
+    gb.cell_borders(b, top=(4, HAIRLINE), bottom=(4, HAIRLINE), right=(4, HAIRLINE))
+    gb.cell_margins(a, 100, 100, 150, 140)
+    gb.cell_margins(b, 100, 100, 120, 120)
     _valign(b)
 
 
@@ -331,7 +390,7 @@ def _measure(text: str) -> float:
 
 
 def _fit_headers(widths: list[float], header: list[dict]) -> list[float]:
-    """No column may be narrower than the longest Vietnamese word of its header ("Nhóm" must not split)."""
+    """No column may be narrower than the longest Vietnamese word of its header."""
     if len(header) != len(widths):
         return widths
     need = [max((len(w) for w in _cell_text(c).split() if not _CJK_RE.search(w)), default=0) * 0.25 + 0.4
@@ -359,7 +418,7 @@ def column_widths(block: dict, ncols: int) -> list[float]:
             if span == 1 and cur < ncols:
                 need[cur] = max(need[cur], min(_measure(_cell_text(c)), 60))
             cur += span
-    need = [n ** 0.7 for n in need]  # damped, so one long cell cannot starve its neighbours
+    need = [n ** 0.7 for n in need]
     widths = [max(CONTENT_W * n / sum(need), 1.2) for n in need]
     return _fit_headers([w * CONTENT_W / sum(widths) for w in widths], rows[0])
 
@@ -379,14 +438,23 @@ def _mark_columns(rows: list[list[dict]]) -> set[int]:
     return out
 
 
+def _data_role(rows: list[list[dict]], fills: list[str | None]) -> dict[str, str]:
+    sig = tuple(_strip_ruby(_cell_text(c)) for c in rows[0])
+    if sig in _VOCAB_TABLE_HEADS or any(f in (GREEN_WASH, "E6F4EA") for f in fills):
+        return ROLES["vocab"]
+    if any(f in (AMBER_WASH, "FEF7E0") for f in fills):
+        return ROLES["dialogue"]
+    return ROLES["grammar"]
+
+
 def _render_data(doc, block):
     rows = block["rows"]
     ncols = max(sum(c.get("span", 1) for c in r) for r in rows)
     fills = [c.get("fill") for c in rows[0] if _cell_text(c)]
     header = len(rows) > 1 and ncols > 1 and bool(fills) and all(f in _LIGHT_FILLS for f in fills)
     toc = not header and ncols == 3 and bool(_LESSON_RE.search(_strip_ruby(_cell_text(rows[0][0]))))
+    role = _data_role(rows, fills) if header else ROLES["grammar"]
     t = _new_table(doc, len(rows), COLUMNS_TOC if toc else column_widths(block, ncols))
-    # First column reads as a row label only when it is short; full sentences stay regular.
     labels = [_measure(_cell_text(r[0])) for r in rows[1 if header else 0:] if _cell_text(r[0])]
     label_col = ncols >= 3 and bool(labels) and sorted(labels)[len(labels) // 2] <= 24
     marks = _mark_columns(rows) if header else set()
@@ -401,18 +469,18 @@ def _render_data(doc, block):
                 cell = cell.merge(t.cell(ri, cur + span - 1))
                 for extra in cell.paragraphs[1:]:
                     extra._p.getparent().remove(extra._p)
-            pad = 80 if toc else 60
+            pad = 75 if toc else 55
             gb.cell_margins(cell, pad, pad, 100, 100)
             if header and ri == 0:
-                ps = _fill_cell(cell, data, "GT_TableHead", style="GT_TableHead")
-                gb.shade(cell, BLUE_LIGHT)
-                gb.cell_borders(cell, top=(8, BLUE), bottom=(8, BLUE))
+                ps = _fill_cell(cell, data, "GT_TableHead", style="GT_TableHead", color=role["dark"])
+                gb.shade(cell, role["pastel"])
+                gb.cell_borders(cell, top=(18, role["accent"]), bottom=(8, role["accent"]))
             else:
                 fmt = {}
                 if toc:
-                    fmt = {"color": (RED, None, BLUE)[cur], "bold": True if cur == 0 else None}
+                    fmt = {"color": (BLUE_DARK, None, GREY)[cur], "bold": True if cur == 0 else None}
                 elif cur == 0 and label_col:
-                    fmt = {"bold": True, "color": BLUE_DARK}
+                    fmt = {"bold": True, "color": role["dark"]}
                 ps = _fill_cell(cell, data, "GT_TOC" if toc else "GT_TableText",
                                 style="GT_TOC" if toc else None, **fmt)
                 if data.get("fill"):
@@ -456,28 +524,29 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
             return gb.lesson_title(doc, jp, vn)
         p = gb.para(doc, style, jp)
         if vn:
-            gb.add_text(p, "　" + vn, size=16, bold=False, color=BLUE)
+            gb.add_text(p, "　" + vn, size=14.5, bold=False, color=BLUE_DARK, vn_font=FONT_VN_LIGHT)
+        gb.gradient_bar(doc, CONTENT_W, height_pt=2.8, fade_accent=GRADIENT_GEMINI[1], space_after_pt=6.0)
         return p
     m = _SECTION_RE.match(text)
     if m and (style == "GT_Section" or (style in ("GT_SubHead", "GT_Body") and len(text) < 80)):
         rest, tails = split_tails(m.group(3) or "")
         p = gb.section(doc, m.group(1), m.group(2), rest)
         for tail in tails:
-            gb.add_text(p, " " + tail, size=10.5, bold=True, color=RED, check=False)
+            gb.add_text(p, " " + tail, size=10, bold=True, color=RED, check=False, vn_font=FONT_VN_SEMIBOLD)
         return p
     if style == "GT_Dialogue" and (m := _DIALOGUE_RE.match(text)):
         p = gb.para(doc, style)
-        gb.add_text(p, f"{m.group(1)}\t", size=10.5, color=BLUE, check=False)
-        gb.add_text(p, f"{m.group(2)}\t", bold=True, check=False)
+        gb.add_text(p, f"{m.group(1)}\t", size=10, bold=True, color=AMBER_ACCENT, check=False, vn_font=FONT_VN_SEMIBOLD)
+        gb.add_text(p, f"{m.group(2)}\t", bold=True, color=AMBER_DARK, check=False)
         gb.add_text(p, m.group(3))
         return p
     if _CAPTION_RE.match(text):
         return gb.para(doc, "GT_Caption", text)
     color = None
-    if style == "GT_SubHead" and text.startswith(_RED_HEADS):
-        color = RED
+    if style == "GT_SubHead" and text.startswith(_GREEN_HEADS):
+        color = GREEN_DARK
     elif style == "GT_Example" and _strip_ruby(text).lstrip().startswith("例"):
-        color = BLUE
+        color = BLUE_DARK
     p = write_rich(gb.para(doc, style), {**block, "text": text},
                    check=not _is_placeholder(style, text), color=color)
     if block.get("keep"):
@@ -553,7 +622,6 @@ def compose_blocks(
     if version:
         doc.core_properties.version = version
     ruby_words = sorted({m.group(1) for t in _iter_texts(blocks) for m in gb.RUBY_RE.finditer(t)})
-    # fade=False: every furigana present in the source is redrawn; unannotated kanji still warn.
     gb.set_lesson(2, {1: {"kanji": learned_kanji, "vocab": [], "extra": []},
                       2: {"kanji": "", "vocab": [], "extra": ruby_words}}, fade=False)
 
@@ -561,7 +629,6 @@ def compose_blocks(
         if learned_by_lesson is not None:
             gb.STATE["learned"] = set(learned_by_lesson.get(lesson_no, learned_kanji))
             gb.STATE["fade"] = fade and lesson_no is not None
-        # A book without front matter starts straight in its first lesson, not after a blank page.
         gb.start_section(doc, footer, lesson_no=lesson_no, first=not started, odd_page=odd_page)
 
     started = in_lesson = after_banner = False
@@ -573,7 +640,6 @@ def compose_blocks(
             render_image(doc, blk, base_dir)
         elif blk["type"] == "table":
             if is_banner:
-                # The banner is the only reliable lesson boundary; titles and TOC rows also say 第n課.
                 m = _LESSON_RE.search(_cell_text(blk["rows"][0][0]))
                 title = _next_title(blocks, i)
                 open_section(f"第{m.group(1)}課　{title}" if m else title, int(m.group(1)) if m else None)
@@ -583,7 +649,7 @@ def compose_blocks(
             is_title = blk["style"] == "GT_LessonTitle"
             new_page = False
             if is_title and not after_banner:
-                if in_lesson:  # a title without banner after the lessons is the appendix
+                if in_lesson:
                     open_section("付録　Phụ lục")
                     in_lesson = False
                 else:
