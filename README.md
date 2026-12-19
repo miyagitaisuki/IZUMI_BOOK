@@ -14,6 +14,7 @@
   - [PUBLISHING_ARCHITECTURE.md](docs/PUBLISHING_ARCHITECTURE.md) — Pipeline dựng sách, nguồn của từng quyết định trình bày & báo cáo chẩn đoán.
   - [CURRICULUM_21_BOOKS.md](docs/CURRICULUM_21_BOOKS.md) — Tổng quan phân bổ 21 cuốn & ma trận trạng thái.
   - [WORKFLOW_AND_QC.md](docs/WORKFLOW_AND_QC.md) — Quy trình biên soạn 5 checkpoint & kiểm định tự động.
+  - [QC_GUIDE_FOR_AI.md](docs/QC_GUIDE_FOR_AI.md) — Sổ tay QC cho AI: 6 bộ kiểm, lệnh thật, bảng tra lỗi & điều kiện PASS.
   - [ECOSYSTEM_INTEGRATION.md](docs/ECOSYSTEM_INTEGRATION.md) — Tích hợp `IZUMI_STUDIO_RUST`, `textts` (AivisSpeech) và `demix`/`QBank`.
 - `examples/sample_lesson/` — Bài mẫu Public sạch (0 cảnh báo, không chứa nội dung bản quyền).
 - `tests/` & `scripts/check_public_guardrails.py` — Bộ kiểm thử tự động & rào chắn chống rò rỉ file nặng/bản quyền.
