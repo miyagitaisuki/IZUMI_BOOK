@@ -26,6 +26,9 @@ from typing import Any
 MAX_KANJI_PER_LESSON = 5
 MAX_GRAMMAR_PER_LESSON = 4
 LESSONS_PER_BOOK = 8
+PREVIEW_BOOK_MIN = 100
+PREVIEW_BOOK_MAX = 2100
+PREVIEW_BOOK_STEP = 100
 REQUIRED_CSV_COLUMNS = frozenset({"book", "lesson_no", "slot_type", "kb_id", "role"})
 ALLOWED_SLOT_TYPES = frozenset({"kanji", "vocab", "grammar"})
 ALLOWED_ROLES = frozenset({"primary", "secondary", "review", "preview", "reference"})
@@ -89,6 +92,31 @@ def validate_allocation_csv(allocation_path: Path) -> tuple[list[str], list[str]
         if role not in ALLOWED_ROLES:
             errors.append(f"Line {line_no}: invalid role '{role}'")
             continue
+
+        raw_preview_book = (row.get("preview_book") or "").strip()
+        if raw_preview_book:
+            try:
+                pbook = int(raw_preview_book)
+            except (TypeError, ValueError):
+                errors.append(f"Line {line_no}: invalid preview_book '{raw_preview_book}'")
+                continue
+            if (
+                pbook < PREVIEW_BOOK_MIN
+                or pbook > PREVIEW_BOOK_MAX
+                or pbook % PREVIEW_BOOK_STEP != 0
+            ):
+                errors.append(
+                    f"Line {line_no}: preview_book={pbook} must be a multiple of "
+                    f"{PREVIEW_BOOK_STEP} in [{PREVIEW_BOOK_MIN}, {PREVIEW_BOOK_MAX}]"
+                )
+            elif pbook <= book * PREVIEW_BOOK_STEP:
+                errors.append(
+                    f"Line {line_no}: preview_book={pbook} must be greater than current book code {book * PREVIEW_BOOK_STEP}"
+                )
+            if role != "preview":
+                warnings.append(
+                    f"Line {line_no}: preview_book={pbook} set on role='{role}' (expected 'preview')"
+                )
 
         if role == "primary" and kb_id:
             if kb_id in primary_seen:

@@ -47,6 +47,13 @@ GREY_ACCENT = "5F6368"   # muted border / accent
 GREY_WASH = "F3F4F6"     # muted pastel wash
 HAIRLINE = "E2E8F0"      # subtle horizontal table rules (no vertical borders)
 
+# --- Spiral preview marker (out-of-level vocab/grammar previewed for later books) ------
+PREVIEW_ORANGE = "E67700"       # dashed underline under base text (distinct from AMBER/RED)
+PREVIEW_ORANGE_DARK = "B45309"  # high-contrast superscript book code (e.g., 800, 1800, 2100)
+PREVIEW_BOOK_MIN = 100
+PREVIEW_BOOK_MAX = 2100
+PREVIEW_BOOK_STEP = 100
+
 # --- 4 Pedagogical Roles (Source 07 SSOT) ----------------------------------------------
 ROLES: dict[str, dict[str, str]] = {
     "grammar":  {"accent": BLUE,         "pastel": BLUE_LIGHT, "dark": BLUE_DARK},
@@ -71,6 +78,19 @@ SECTION_ROLE: dict[str, str] = {
 # --- Gemini gradients (blue -> purple -> pink at bottom, matching thumb tab) -----------
 GRADIENT_GEMINI = ("4285F4", "9B72CB", "D96570")
 GRADIENT_BLUE_WHITE = ("1A73E8", "8AB4F8", "FFFFFF")
+
+# Google Gradient semantic pairs (top/bright -> bottom/deep) for pedagogy icons
+ICON_GRADIENTS: dict[str, tuple[str, str]] = {
+    "gemini":   ("4285F4", "9B72CB"),
+    "grammar":  ("4285F4", "174EA6"),
+    "vocab":    ("34A853", "0D5A2A"),
+    "dialogue": ("FBBC04", "E67700"),
+    "alert":    ("EE675C", "A50E0E"),
+    "preview":  ("FF9E2C", "E67700"),
+    "pink":     ("F28B82", "D96570"),
+    "teal":     ("24C1E0", "1A73E8"),
+    "purple":   ("AF87DC", "6D4AFF"),
+}
 
 # --- Legacy v1 & v2.0 fills recognized for backward compatibility ----------------------
 LEGACY_RED = "C8102E"
