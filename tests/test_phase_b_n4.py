@@ -18,6 +18,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import build_kb
+import codify_docx
 
 B07_DATA = REPO_ROOT / "booklets" / "b07" / "booklet7_data.json"
 B07_BUILDER = REPO_ROOT / "booklets" / "b07" / "build_booklet7.py"
@@ -27,6 +28,10 @@ B09_DATA = REPO_ROOT / "booklets" / "b09" / "booklet9_data.json"
 B09_BUILDER = REPO_ROOT / "booklets" / "b09" / "build_booklet9.py"
 B10_DATA = REPO_ROOT / "booklets" / "b10" / "booklet10_data.json"
 B10_BUILDER = REPO_ROOT / "booklets" / "b10" / "build_booklet10.py"
+B11_DATA = REPO_ROOT / "booklets" / "b11" / "booklet11_data.json"
+B11_BUILDER = REPO_ROOT / "booklets" / "b11" / "build_booklet11.py"
+B12_DATA = REPO_ROOT / "booklets" / "b12" / "booklet12_data.json"
+B12_BUILDER = REPO_ROOT / "booklets" / "b12" / "build_booklet12.py"
 
 
 def _make_sample_kb_items() -> tuple[list[dict], list[dict], list[dict]]:
@@ -200,3 +205,49 @@ def test_book10_refactored_to_compose_booklet_and_clean_branding() -> None:
     assert "言当計画" not in raw
     assert "gentoukeikaku" not in raw.lower()
     assert "#191–200" in raw
+
+
+def test_book_taught_kanji_7_to_12_populated_and_deduped() -> None:
+    expected_counts = {7: 40, 8: 40, 9: 40, 10: 10, 11: 0, 12: 40}
+    for book_num, count in expected_counts.items():
+        chars = codify_docx.BOOK_TAUGHT_KANJI[book_num]
+        assert len(chars) == count, f"B{book_num:02d} count mismatch"
+        assert len(set(chars)) == count, f"B{book_num:02d} contains duplicate kanji"
+    # Cumulative learned_kanji string grows monotonically and stays unique
+    prev = 0
+    for book_num in range(1, 13):
+        learned = codify_docx._learned_kanji_for_book(book_num)
+        assert len(learned) == len(set(learned))
+        assert len(learned) >= prev
+        prev = len(learned)
+    assert prev >= 380
+
+
+@pytest.mark.skipif(
+    not (B11_DATA.exists() and B11_BUILDER.exists()),
+    reason="local booklets/b11 not present on CI",
+)
+def test_book11_refactored_to_compose_booklet_and_clean_branding() -> None:
+    blocks = json.loads(B11_DATA.read_text(encoding="utf-8"))
+    assert len(blocks) > 0
+    builder_txt = B11_BUILDER.read_text(encoding="utf-8")
+    assert "compose_booklet" in builder_txt
+    assert "N4" in builder_txt
+    raw = json.dumps(blocks, ensure_ascii=False)
+    assert "言当計画" not in raw
+    assert "gentoukeikaku" not in raw.lower()
+
+
+@pytest.mark.skipif(
+    not (B12_DATA.exists() and B12_BUILDER.exists()),
+    reason="local booklets/b12 not present on CI",
+)
+def test_book12_refactored_to_compose_booklet_and_clean_branding() -> None:
+    blocks = json.loads(B12_DATA.read_text(encoding="utf-8"))
+    assert len(blocks) > 0
+    builder_txt = B12_BUILDER.read_text(encoding="utf-8")
+    assert "compose_booklet" in builder_txt
+    assert "N4" in builder_txt
+    raw = json.dumps(blocks, ensure_ascii=False)
+    assert "言当計画" not in raw
+    assert "gentoukeikaku" not in raw.lower()
