@@ -190,6 +190,10 @@ def test_book9_refactored_to_compose_booklet_and_clean_branding() -> None:
     assert "gentoukeikaku" not in raw.lower()
     assert "#151–190" in raw
 
+    # Character roster table portrait slots explicitly marked
+    for i in range(1, 9):
+        assert f"[HÌNH NV-{i:02d}]" in raw
+
 
 @pytest.mark.skipif(
     not (B10_DATA.exists() and B10_BUILDER.exists()),
@@ -205,6 +209,10 @@ def test_book10_refactored_to_compose_booklet_and_clean_branding() -> None:
     assert "言当計画" not in raw
     assert "gentoukeikaku" not in raw.lower()
     assert "#191–200" in raw
+
+    # Character roster table portrait slots explicitly marked
+    for i in range(1, 5):
+        assert f"[HÌNH NV-{i:02d}]" in raw
 
 
 def test_book_taught_kanji_7_to_12_populated_and_deduped() -> None:
@@ -251,3 +259,7 @@ def test_book12_refactored_to_compose_booklet_and_clean_branding() -> None:
     raw = json.dumps(blocks, ensure_ascii=False)
     assert "言当計画" not in raw
     assert "gentoukeikaku" not in raw.lower()
+
+    # Character roster table portrait slots explicitly marked
+    for i in range(1, 9):
+        assert f"[HÌNH NV-{i:02d}]" in raw
