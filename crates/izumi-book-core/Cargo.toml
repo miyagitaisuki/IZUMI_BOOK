@@ -15,3 +15,4 @@ zip.workspace = true
 roxmltree.workspace = true
 fancy-regex.workspace = true
 sha2.workspace = true
+schemars.workspace = true
