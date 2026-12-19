@@ -14,7 +14,7 @@ Quy chuẩn gốc vẫn là [`STYLE_GUIDE.md`](./STYLE_GUIDE.md) (trình bày, 1
 
 ## 1. Sáu bộ kiểm QC
 
-Tính đến 2026-12-19, `tests/` có 15 file / 194 ca; gom theo lớp kiểm thành **6 bộ** (cùng cổng Rust `cargo test --workspace --locked`: 107 ca = 79 core + 22 `qc_audit` + 6 cli):
+Tính đến 2026-12-19, `tests/` có 15 file / 195 ca; gom theo lớp kiểm thành **6 bộ** (cùng cổng Rust `cargo test --workspace --locked`: 107 ca = 79 core + 22 `qc_audit` + 6 cli):
 
 | Bộ | Kiểm cái gì | Gốc (SSOT) | Test | Lệnh kiểm | Đạt khi |
 | :--- | :--- | :--- | :--- | :--- | :--- |
