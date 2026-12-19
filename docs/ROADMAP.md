@@ -38,6 +38,7 @@ flowchart LR
 - **Hạng mục công việc:**
   1. **Sách & Code (Pha B):** Mode B số hóa Cuốn 7–8 từ DOCX (`codify_docx.py`); Mode C refactor Cuốn 9–12 sang `compose_booklet` và sửa triệt để tồn đọng (`cell_margins` truyền float ở Cuốn 10, bảng tự đánh giá 2 cột, thiếu 5 thẻ Kanji ở Cuốn 11–12, xóa `check=False`, đổi footer sang `IZUMI BOOK`); nhận phần N4 dời từ Cuốn 6 và đối chiếu nguồn N4.
   2. **Audio, Tranh & QBank:** Sinh trọn bộ Audio AivisSpeech QR, tranh minh họa, nạp `qbank_chapter_scope.json` cho Cuốn 7–12 vào `demix`/`QBank`.
+  3. **Workbook & Teacher:** Workbook N4 gồm bài tập làm thêm theo bài + **đề luyện thi thực chiến** (blueprint ToS, gắn `stable_id` textbook) cho phần tự học bù 72h lớp; teacher edition (`docx_teacher`) đủ đáp án + notes.
 - **Tiêu chí hoàn thành Wave 2:** 12/12 cuốn N5–N4 đồng bộ 100% Format Parity, QC `0` warnings.
 
 ---
@@ -47,7 +48,7 @@ flowchart LR
 - **Hạng mục công việc:**
   1. **Nguồn học liệu (Pha C — Mode D):** Lập Source Index/Digest/Crosswalk và bổ sung đủ tài liệu nguồn N3 còn thiếu vào `sources/n3/` (hiện mới có file OCR *Mimikara 880*) theo [`MULTI_SOURCE_CURRICULUM_PLAN.md`](./MULTI_SOURCE_CURRICULUM_PLAN.md); viết mới 100% câu chữ.
   2. **Engine N3 (`n3_builder.py`):** Triển khai cấu trúc 9 mục chuyên biệt N3 (Văn bản ngữ cảnh + Hội thoại, Từ vựng + Collocations + Onomatopoeia, Ngữ pháp gắn nhãn văn phong, Phân biệt `使い分け`, Bài tập dấu sao `★` & Cloze, Kanji + Từ đồng âm + Chiến thuật đọc hiểu, Quét thông tin & Thảo luận, Văn hóa xã hội, Tự đánh giá).
-  3. **Sản xuất theo lô:** Biên soạn & QC Cuốn 13–15 → 16–18 → 19–21 kèm Audio AivisSpeech, Tranh IMEJI, QBank N3 và `IZUMI_STUDIO_RUST`.
+  3. **Sản xuất theo lô:** Biên soạn & QC Cuốn 13–15 → 16–18 → 19–21 kèm Audio AivisSpeech, Tranh IMEJI, QBank N3 và `IZUMI_STUDIO_RUST`; mỗi lô có teacher edition + **workbook N3 luyện thi thực chiến** (nặng hơn N4).
 - **Tiêu chí hoàn thành Wave 3:** Đủ 21 cuốn hoàn chỉnh, tổng 780 chữ Hán không trùng lặp, QC `0` warnings.
 
 ---
@@ -63,8 +64,8 @@ flowchart LR
 | Hạng mục | Thực trạng hiện tại | Hướng xử lý |
 | :--- | :--- | :--- |
 | Script `.py` Cuốn 7–8 | Chỉ có DOCX trong `dist/`, thiếu mã nguồn `.py` | Pha B Mode B: số hóa từ DOCX bằng `codify_docx.py` |
-| Tái phân bổ Cuốn 6–12 (N5/N4) | Ranh giới mới 1–6 N5 / 7–12 N4; Cuốn 6 mang 44 chữ Hán kiểu N4 | Lập crosswalk/scope map (Pha 0) trình thầy duyệt trước khi sửa nội dung |
-| Ngân sách giờ N4/N3 | 72h N4, 108h N3 thấp hơn khung tham khảo quốc tế | Chốt tự học/homework hoặc điều chỉnh số bài/giờ ([plan](./MULTI_SOURCE_CURRICULUM_PLAN.md) §5.3) |
+| Tái phân bổ Cuốn 6–12 (N5/N4) | Đã chốt: chuyển 44 chữ N4 của b06 → 7–12; bù phần N5 cho b06 | Lập KB crosswalk (Pha 0) trình thầy duyệt trước khi sửa nội dung |
+| Ngân sách giờ N4/N3 | Đã chốt: giữ 72h lớp N4, 108h lớp N3; phần chênh bù bằng tự học + bài tập | Thêm **workbook luyện thi thực chiến** + teacher edition ([plan](./MULTI_SOURCE_CURRICULUM_PLAN.md) §8) |
 | Nguồn học liệu N3 | Mới có 1/6 file (*Mimikara 880*); thiếu 5/6 nguồn còn lại | Bổ sung vào `sources/n3/` trước khi khởi động Wave 3 |
 | Lỗi định dạng Cuốn 9–12 | Cuốn 9 thiếu vài furigana; Cuốn 10–12 thiếu `syllabus.py` chuẩn & có lỗi `cell_margins` | Sửa dứt điểm trong Wave 2, kiểm chứng bằng `izumi-book qc` |
 | Rò rỉ Public Repo | Repo GitHub ở chế độ Public | Khóa chặt `.gitignore` + chạy `check_public_guardrails.py` trong CI |
