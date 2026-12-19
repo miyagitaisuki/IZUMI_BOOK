@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -364,6 +365,7 @@ def test_preflight_parity(tmp_path, rust_cli):
 
 
 def test_preflight_parity_with_standard_violations(tmp_path, rust_cli):
+    """Lessons outside the 4-goal / 5-kanji standard raise the same warnings and errors."""
     baked_path = tmp_path / "baked_book.json"
     result = bake_book(sample_lessons())
     py_write_json(result.book, baked_path)
@@ -380,3 +382,114 @@ def test_preflight_parity_with_standard_violations(tmp_path, rust_cli):
         assert run.returncode in (0, 1), run.stderr
         actual = json.loads(run.stdout)
         assert actual == expected, f"preflight JSON differs (strict={strict}): {actual} != {expected}"
+
+
+# --- 4. QC gate parity, whitelist strength & publish end-to-end -----------------------------------
+
+
+def _sample_docx(tmp_path: Path) -> Path:
+    """Build the public sample lesson through the Python builder (0 warnings)."""
+    import build_sample_lesson
+
+    out, warnings = build_sample_lesson.build_sample(tmp_path / "sample.docx")
+    assert warnings == [], warnings
+    return out
+
+
+def _py_qc_json(docx: Path) -> tuple[int, dict]:
+    proc = subprocess.run(
+        [sys.executable, "-m", "izumi_book", "qc", str(docx), "--require-brand", "IZUMI BOOK", "--json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+        check=False,
+    )
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def _rs_qc_json(binary: Path, docx: Path) -> tuple[int, dict]:
+    proc = run_rust_raw(binary, "qc", str(docx), "--require-brand", "IZUMI BOOK", "--json")
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def test_qc_parity_on_sample_document(tmp_path, rust_cli):
+    """Both gates must agree on pass/fail, errors and warnings; Rust adds the whitelist counters."""
+    docx = _sample_docx(tmp_path)
+    py_code, py = _py_qc_json(docx)
+    rs_code, rs = _rs_qc_json(rust_cli, docx)
+    assert (py_code, rs_code) == (0, 0)
+    for key in ("passed", "errors", "warnings"):
+        assert rs[key] == py[key], f"QC {key} differs: py={py[key]} rs={rs[key]}"
+    for key, value in py["stats"].items():
+        assert rs["stats"].get(key) == value, f"QC stat {key}: py={value} rs={rs['stats'].get(key)}"
+    for extra in ("color_violations", "font_violations", "style_violations", "geometry_violations"):
+        assert extra in rs["stats"]
+
+
+def test_rust_qc_rejects_injected_color_and_font_that_legacy_gate_accepts(tmp_path, rust_cli):
+    """Strict Style v2 whitelists must fail on a forged color/font the legacy Python gate misses."""
+    source = _sample_docx(tmp_path)
+    forged = tmp_path / "forged.docx"
+    with zipfile.ZipFile(source) as zin, zipfile.ZipFile(forged, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "word/document.xml":
+                xml = data.decode("utf-8")
+                color = re.search(r'w:color w:val="[0-9A-Fa-f]{6}"', xml)
+                assert color is not None, "sample document has no colored run to forge"
+                xml = xml[: color.start()] + 'w:color w:val="123456"' + xml[color.end() :]
+                font = re.search(r'w:rFonts\b[^>]*\bw:ascii="[^"]+"', xml)
+                assert font is not None, "sample document has no rFonts to forge"
+                xml = re.sub(
+                    r'(w:rFonts\b[^>]*\bw:ascii=")[^"]+(")', r"\1Comic Sans MS\2", xml, count=1
+                )
+                data = xml.encode("utf-8")
+            zout.writestr(item, data)
+
+    rs_code, rs = _rs_qc_json(rust_cli, forged)
+    assert rs_code == 1 and rs["passed"] is False
+    assert any("Color whitelist" in e and "123456" in e for e in rs["errors"]), rs["errors"]
+    assert any("Font whitelist" in e and "Comic Sans MS" in e for e in rs["errors"]), rs["errors"]
+
+    # The legacy Python gate has no design whitelist: this gap is why the Rust gate replaces it.
+    py_code, py = _py_qc_json(forged)
+    assert py_code == 0 and py["passed"] is True and py["errors"] == [], py
+
+
+def test_publish_end_to_end_docx_targets(tmp_path, rust_cli):
+    """bake -> publish (student & teacher) -> build_warnings empty -> Rust Strict Style v2 QC PASS."""
+    baked = tmp_path / "baked"
+    run_rust(
+        rust_cli,
+        "bake",
+        str(SAMPLE / "lesson_01.json"),
+        str(SAMPLE / "lesson_02.json"),
+        "--registry",
+        str(tmp_path / "registry.json"),
+        "--new-registry",
+        "--out-dir",
+        str(baked),
+    )
+    for target in ("docx_student", "docx_teacher"):
+        folder = tmp_path / target
+        out = folder / f"{target}.docx"
+        run_rust(
+            rust_cli,
+            "publish",
+            "--baked",
+            str(baked / "baked_book.json"),
+            "--publication",
+            str(SAMPLE / "book_publication.yaml"),
+            "--target",
+            target,
+            "--out",
+            str(out),
+        )
+        assert out.is_file() and out.stat().st_size > 10_000, target
+        warnings = json.loads((folder / "build_warnings.json").read_text(encoding="utf-8"))
+        assert warnings == [], warnings
+        code, report = _rs_qc_json(rust_cli, out)
+        assert code == 0 and report["passed"] is True, report
+        assert report["errors"] == [] and report["warnings"] == [], report
