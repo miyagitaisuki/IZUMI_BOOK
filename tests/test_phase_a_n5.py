@@ -77,5 +77,5 @@ def test_book6_is_labeled_n5_and_teaches_no_old_n4_kanji_line() -> None:
         if b.get("type") == "p" and "Bài này dạy" in str(b.get("text", ""))
     ]
     assert len(intro_lines) == 1
-    for ch in "丈無誰貼":
+    for ch in "特別有便利":
         assert ch in intro_lines[0]

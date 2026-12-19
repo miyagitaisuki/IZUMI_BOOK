@@ -5,7 +5,9 @@
 //! time to prove the gate catches it (or accepts it, for the clean baseline).
 
 use izumi_book_core::design::{PageId, ThemeId};
-use izumi_book_core::qc::{audit_docx, find_raw_ruby, AuditReport, QcOptions};
+use izumi_book_core::qc::{
+    audit_docx, find_hygiene_violations, find_raw_ruby, AuditReport, QcOptions,
+};
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -487,4 +489,54 @@ fn theme_option_is_resolved_by_qc() {
         ..QcOptions::default()
     };
     assert!(run_with(&Fixture::default(), &opts).passed);
+}
+
+#[test]
+fn hygiene_gate_rejects_editorial_leaks() {
+    let cases = [
+        ("\\n", "literal \\n escape"),
+        ("&lt;b&gt;", "<b>"),
+        ("&lt;/b&gt;", "</b>"),
+        ("&lt;i&gt;", "<i>"),
+        ("&lt;w:ruby&gt;", "<w:ruby>"),
+        ("cantSplit", "cantSplit"),
+        ("Cần giáo viên Nhật rà soát", "Cần giáo viên Nhật"),
+        ("Cần bản ngữ duyệt", "Cần bản ngữ duyệt"),
+        ("Trường Sakura", "old school name"),
+    ];
+    for (needle, expected) in cases {
+        let fixture = Fixture {
+            extra_body: format!(
+                r#"<w:p><w:r><w:t xml:space="preserve">{needle}</w:t></w:r></w:p>"#
+            ),
+            ..Fixture::default()
+        };
+        let report = run(&fixture);
+        assert_has_error(&report, &["Hygiene", expected]);
+        assert!(report.stats.hygiene_violations >= 1);
+    }
+}
+
+#[test]
+fn hygiene_gate_allows_cherry_blossom_sakura() {
+    let fixture = Fixture {
+        extra_body:
+            r#"<w:p><w:r><w:t xml:space="preserve">mùa hoa anh đào Sakura</w:t></w:r></w:p>"#
+                .to_string(),
+        ..Fixture::default()
+    };
+    let report = run(&fixture);
+    assert!(report.passed, "flower Sakura must stay allowed: {report:?}");
+    assert_eq!(report.stats.hygiene_violations, 0);
+}
+
+#[test]
+fn hygiene_detector_units() {
+    assert!(find_hygiene_violations("sạch sẽ").is_empty());
+    assert!(find_hygiene_violations("hoa anh đào Sakura").is_empty());
+    assert!(!find_hygiene_violations("Sakura").is_empty());
+    assert!(!find_hygiene_violations("Đại học Sakura").is_empty());
+    assert!(!find_hygiene_violations("\\n").is_empty());
+    assert!(!find_hygiene_violations("<b>").is_empty());
+    assert!(find_hygiene_violations("hoa Sakura").is_empty());
 }

@@ -172,8 +172,10 @@ def test_book8_codified_locally_and_labeled_n4() -> None:
     raw = json.dumps(blocks, ensure_ascii=False)
     for i in range(1, 5):
         assert f"[HÌNH NV-{i:02d}]" in raw
-    for legacy in ("ミン", "ゆい", "高山", "マキ", "さくら大学"):
+    for legacy in ("ゆい", "高山", "マキ", "さくら大学"):
         assert legacy not in raw, f"legacy cast {legacy} still in b08"
+    # 民/眠 on-yomi "ミン" is legitimate; no other ミン (legacy cast name) may remain
+    assert raw.count("ミン") == raw.count("Âm On: ミン")
 
 
 @pytest.mark.skipif(
@@ -267,5 +269,7 @@ def test_book12_refactored_to_compose_booklet_and_clean_branding() -> None:
     # Character roster table portrait slots explicitly marked (canonical 4 IMEJI main characters)
     for i in range(1, 5):
         assert f"[HÌNH NV-{i:02d}]" in raw
-    for legacy in ("ミン", "ゆい", "高山", "マキ", "さくら大学"):
+    for legacy in ("ゆい", "高山", "マキ", "さくら大学"):
         assert legacy not in raw, f"legacy cast {legacy} still in b12"
+    # 眠 on-yomi "ミン" is legitimate; no other ミン (legacy cast name) may remain
+    assert raw.count("ミン") == raw.count("Âm On: ミン")
