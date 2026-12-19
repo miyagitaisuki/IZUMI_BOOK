@@ -39,7 +39,6 @@ from ..config import MAIN_CHARACTERS, BookConfig
 from ..design import (
     AMBER_ACCENT,
     AMBER_DARK,
-    BLUE_DARK,
     COLUMNS_CULTURE,
     COLUMNS_KANJI_WORDS,
     COLUMNS_SELF_EVAL,
@@ -217,7 +216,7 @@ def _strip_ruby(text: str) -> str:
     return re.sub(r"\{[^}]*\}", "", text)
 
 
-def _write_span(p, span: dict) -> None:
+def _write_span(p, span: dict, default_color: str | None = None) -> None:
     text = str(span.get("text", ""))
     if not text:
         return
@@ -227,13 +226,13 @@ def _write_span(p, span: dict) -> None:
     elif tone == "muted":
         gb.add_text(p, text, color=GREY)
     else:
-        gb.add_text(p, text)
+        gb.add_text(p, text, color=default_color)
 
 
-def _write_spans(p, spans) -> None:
+def _write_spans(p, spans, default_color: str | None = None) -> None:
     for span in spans or []:
         if isinstance(span, dict):
-            _write_span(p, span)
+            _write_span(p, span, default_color=default_color)
 
 
 def _subhead_icon(text: str) -> str | None:
@@ -393,10 +392,13 @@ def _render_paragraph(doc, block: dict, _ctx: RenderContext):
             gb.add_text(paragraph, match.group(3))
             return paragraph
     paragraph = gb.para(doc, style)
+    active_dark = gb.current_role()["dark"]
     if style == "GT_Example" and _strip_ruby(text).lstrip().startswith("例"):
         for span in spans:
             if isinstance(span, dict):
-                gb.add_text(paragraph, str(span.get("text", "")), color=BLUE_DARK)
+                gb.add_text(paragraph, str(span.get("text", "")), color=active_dark)
+    elif style == "GT_SubHead":
+        _write_spans(paragraph, spans, default_color=active_dark)
     else:
         _write_spans(paragraph, spans)
     if style == "GT_SubHead":
@@ -480,7 +482,7 @@ def _render_semantic_table(doc, block: dict, ctx: RenderContext) -> None:
     if header:
         header = (header + [""] * ncols)[:ncols]
         rows = _pad_rows(rows, ncols)
-    role_key = "vocab" if header and header[0] in ("Nhóm", "Từ") else "grammar"
+    role_key = "vocab" if header and header[0] in ("Nhóm", "Từ") else gb.current_role_key()
     if table_kind == "culture":
         role_key = "dialogue"
     gb.grid_table(doc, header or None, rows, widths, role_key=role_key)
@@ -536,8 +538,9 @@ def _render_callout_card(doc, block: dict, _ctx: RenderContext) -> None:
     title = str(block.get("title") or "")
     written = False
     if title:
+        callout_dark = gb.ROLES.get(role, gb.ROLES["alert"])["dark"]
         paragraph = gb.para(cell, "GT_SubHead")
-        gb.add_text(paragraph, title)
+        gb.add_text(paragraph, title, color=callout_dark)
         if icon:
             gb.icon_run(paragraph, str(icon), height_mm=4.0, leading_space=True, trailing_space=False)
         written = True
@@ -642,6 +645,7 @@ def _missing_illustrations(document: dict, ctx: RenderContext) -> list[str]:
 def _render_section(doc, section: dict, ctx: RenderContext, taught: list[str]) -> None:
     kind = section.get("kind", "")
     blocks = section.get("blocks", [])
+    gb.set_active_role("grammar")
     if kind == "lesson":
         gb.STATE["allowed"] = set()
         gb.STATE["fade"] = False

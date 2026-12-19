@@ -39,7 +39,6 @@ from .design import (
     GRADIENT_BLUE_WHITE,
     GRADIENT_GEMINI,
     GREEN_ACCENT,
-    GREEN_DARK,
     GREEN_WASH,
     GREY,
     HAIRLINE,
@@ -394,7 +393,25 @@ def icon_run(
     return r
 
 
-STATE = {"lesson": 0, "learned": set(), "allowed": set(), "fade": True}
+STATE = {"lesson": 0, "learned": set(), "allowed": set(), "fade": True, "active_role": "grammar"}
+
+
+def set_active_role(role_key: str) -> dict[str, str]:
+    """Set the active section color role (must be a key in ROLES, default 'grammar')."""
+    key = role_key if role_key in ROLES else "grammar"
+    STATE["active_role"] = key
+    return ROLES[key]
+
+
+def current_role_key() -> str:
+    """Return the active section role key (always a valid key in ROLES)."""
+    key = STATE.get("active_role", "grammar")
+    return key if key in ROLES else "grammar"
+
+
+def current_role() -> dict[str, str]:
+    """Return the active section role token dict (`accent`, `pastel`, `dark`)."""
+    return ROLES[current_role_key()]
 WARNINGS = []
 
 
@@ -900,7 +917,8 @@ def placeholder(doc, code, desc, height_cm=4.0, width=CONTENT_W, ratio=None):
     c = t.cell(0, 0)
     _clear(c)
     shade(c, PLACEHOLDER_FILL)
-    cell_borders(c, top=(12, GRADIENT_GEMINI[0]), bottom=(4, HAIRLINE), left=(4, HAIRLINE), right=(4, HAIRLINE))
+    role = current_role()
+    cell_borders(c, top=(12, role["accent"]), bottom=(4, HAIRLINE), left=(4, HAIRLINE), right=(4, HAIRLINE))
     trPr = t.rows[0]._tr.get_or_add_trPr()
     h = OxmlElement("w:trHeight")
     h.set(qn("w:val"), str(int(height_cm * 567)))
@@ -935,6 +953,7 @@ def _style_banner_table(t, lesson_no: int | str) -> None:
 
 
 def lesson_banner(doc, no, title_jp, title_vn, goals):
+    set_active_role("grammar")
     t = doc.add_table(rows=1, cols=2)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     table_no_borders(t)
@@ -968,16 +987,17 @@ def lesson_banner(doc, no, title_jp, title_vn, goals):
     lesson_title(doc, title_jp, title_vn)
     if goals:
         p_goal = para(doc, "GT_SubHead")
-        add_text(p_goal, "Mục tiêu bài học", color=GREEN_DARK, check=False)
+        add_text(p_goal, "Mục tiêu bài học", color=BLUE_DARK, check=False)
         icon_run(p_goal, "goal", height_mm=4.2, leading_space=True, trailing_space=False)
         for g in goals:
             pg = para(doc, "GT_LessonGoal")
-            add_text(pg, "◆ ", size=10.5, bold=True, color=GREEN_ACCENT, check=False)
+            add_text(pg, "◆ ", size=10.5, bold=True, color=BLUE, check=False)
             add_text(pg, g)
 
 
 def lesson_title(doc, title_jp, title_vn, check=True):
     """Two-level title: Japanese + Inter Light Vietnamese, closed by a single Gemini fade bar (zero double-lines)."""
+    set_active_role("grammar")
     p = para(doc, "GT_LessonTitle")
     full = STYLE_SPECS["GT_LessonTitle"][0]
     ems = sum(1 if ord(ch) > 0x2E7F else 0.5 for ch in RUBY_RE.sub(r"\1", title_jp))
@@ -1011,7 +1031,7 @@ def _p_border(p, **edges):
 def section(doc, num, jp, vn, icon: str | None = None):
     """Top-level GT_Section paragraph with uniform AAA role color, trailing Google Gradient icon, and seamless fade bar."""
     key = str(num).strip()
-    role = ROLES[SECTION_ROLE.get(key, "vocab")]
+    role = set_active_role(SECTION_ROLE.get(key, "vocab"))
     icon_name = icon if icon is not None else SECTION_ICON.get(key)
     p = para(doc, "GT_Section")
     p.paragraph_format.space_after = Pt(0)
@@ -1026,9 +1046,10 @@ def section(doc, num, jp, vn, icon: str | None = None):
     return p
 
 
-def subhead(doc, text, color=BLUE_DARK, icon: str | None = None):
+def subhead(doc, text, color=None, icon: str | None = None):
     p = para(doc, "GT_SubHead")
-    add_text(p, text, color=color)
+    eff_color = color if color is not None else current_role()["dark"]
+    add_text(p, text, color=eff_color)
     if icon:
         icon_run(p, icon, height_mm=3.8, leading_space=True, trailing_space=False)
     return p
@@ -1046,17 +1067,18 @@ def dialogue(doc, lines):
         add_text(p, text)
 
 
-def _role_for_fill(header_fill: str | None, role_key: str) -> dict[str, str]:
+def _role_for_fill(header_fill: str | None, role_key: str | None) -> dict[str, str]:
     if header_fill == GREEN_WASH:
         return ROLES["vocab"]
     if header_fill == AMBER_WASH:
         return ROLES["dialogue"]
     if header_fill == RED_WASH:
         return ROLES["alert"]
-    return ROLES.get(role_key, ROLES["grammar"])
+    eff_key = role_key if role_key is not None else current_role_key()
+    return ROLES.get(eff_key, ROLES["grammar"])
 
 
-def grid_table(doc, header, rows, widths, cat_rows=None, header_fill=None, role_key="grammar"):
+def grid_table(doc, header, rows, widths, cat_rows=None, header_fill=None, role_key=None):
     role = _role_for_fill(header_fill, role_key)
     eff_fill = header_fill or role["pastel"]
     nrows = len(rows) + (1 if header else 0)
@@ -1243,6 +1265,7 @@ def reset_state():
     STATE["learned"] = set()
     STATE["allowed"] = set()
     STATE["fade"] = True
+    STATE["active_role"] = "grammar"
     WARNINGS.clear()
     _TAB_ID[0] = 100
 
