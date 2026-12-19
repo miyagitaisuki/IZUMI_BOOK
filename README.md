@@ -9,7 +9,7 @@
 - `src/izumi_book/` — Package Python hợp nhất (`design`, `compose`, `layout`, `builder`, `kanji`, `postprocess`, `syllabus`, `qc`, `contracts`, `cli`, `config`).
 - `schemas/lesson_contract.v1.schema.json` — Hợp đồng dữ liệu chuẩn (Canonical Lesson Contract v1) kết nối `IZUMI_STUDIO_RUST`/`textts` và `demix`/`QBank`.
 - `docs/` — Bộ tài liệu Single Source of Truth:
-  - [ROADMAP.md](docs/ROADMAP.md) — Lộ trình dài hạn cuốn chiếu N5 → N4 → N3 (21 cuốn, 168 bài, 780 Kanji).
+  - [ROADMAP.md](docs/ROADMAP.md) — Lộ trình dài hạn cuốn chiếu N5 → N4 → N3 (21 cuốn, 168 bài, 640 Kanji theo OpenJLPT).
   - [STYLE_GUIDE.md](docs/STYLE_GUIDE.md) — Quy chuẩn 14 điểm Format Parity (N5–N4) & kiến trúc 9 mục N3.
   - [PUBLISHING_ARCHITECTURE.md](docs/PUBLISHING_ARCHITECTURE.md) — Pipeline dựng sách, nguồn của từng quyết định trình bày & báo cáo chẩn đoán.
   - [CURRICULUM_21_BOOKS.md](docs/CURRICULUM_21_BOOKS.md) — Tổng quan phân bổ 21 cuốn & ma trận trạng thái.
