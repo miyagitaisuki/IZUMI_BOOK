@@ -32,6 +32,7 @@ from .design import (
     BLUE_DARK,
     COLUMNS_AUDIO,
     COLUMNS_BANNER,
+    COLUMNS_CHARACTERS,
     COLUMNS_CULTURE,
     COLUMNS_KANJI_CARD,
     COLUMNS_TOC,
@@ -183,9 +184,20 @@ def _min_height(row, cm: float) -> None:
 
 # --- component recognition ----------------------------------------------------------------------
 
+_NON_LETTER_RE = re.compile(r"[\s0-9０-９【】「」『』（）()［］\[\]・：:※〜～、。！？!?.,/\-—…＋+＊*＝=]")
+
+
 def _is_japanese_passage(paras: list[dict]) -> bool:
-    text = re.sub(r"\s", "", _strip_ruby("".join(p["text"] for p in paras)))
-    return len(text) > 40 and len(_CJK_RE.findall(text)) / len(text) > 0.75
+    raw = _strip_ruby("".join(p["text"] for p in paras))
+    text = _NON_LETTER_RE.sub("", raw)
+    return len(text) > 25 and len(_CJK_RE.findall(text)) / len(text) > 0.70
+
+
+def _is_vn_culture_box(paras: list[dict]) -> bool:
+    if not paras:
+        return False
+    first = _strip_ruby(paras[0]["text"]).strip()
+    return first.startswith("【Văn hóa") or first.startswith("Văn hóa ")
 
 
 def classify_table(block: dict) -> str:
@@ -207,7 +219,9 @@ def classify_table(block: dict) -> str:
             styles = {p.get("style") for p in paras}
             if len(paras) == 1 and styles == {"GT_SubHead"}:
                 return "heading"
-            if "GT_Reading" in styles or "GT_SubHead" in styles or _is_japanese_passage(paras):
+            if _is_vn_culture_box(paras) and not _is_japanese_passage(paras):
+                return "culture_box"
+            if "GT_Reading" in styles or _is_japanese_passage(paras):
                 return "reading"
             return "note"
         if fills[0] in _LIGHT_FILLS and len(_strip_ruby(_cell_text(first[0]))) == 1:
@@ -265,10 +279,10 @@ def _render_audio(doc, block):
     info, qr = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_AUDIO)
     a, b = t.cell(0, 0), t.cell(0, 1)
-    edge = (6, BLUE)
+    edge = (4, HAIRLINE)
     gb._clear(a)
     for i, blk in enumerate(_cell_paras(info)):
-        gb.para(
+        p = gb.para(
             a,
             "GT_Note",
             blk["text"],
@@ -277,6 +291,8 @@ def _render_audio(doc, block):
             check=False,
             vn_font=None if i == 0 else FONT_VN_LIGHT,
         )
+        if i == 0:
+            gb.icon_run(p, "listen", height_mm=3.8, leading_space=True, trailing_space=False)
     _fill_cell(b, qr, "GT_Placeholder", style="GT_Placeholder")
     gb.cell_borders(a, top=edge, bottom=edge, left=(18, BLUE))
     gb.cell_borders(b, top=edge, bottom=edge, right=edge)
@@ -289,16 +305,69 @@ def _render_audio(doc, block):
 
 def _render_box(doc, block, kind: str):
     data = block["rows"][0][0]
-    cell = gb.box(doc, {"pattern": "pattern", "note": "note", "reading": "vocab"}.get(kind, "culture"))
-    for blk in _cell_paras(data):
+    paras = _cell_paras(data)
+    if kind == "reading":
+        t = _new_table(doc, 1, [CONTENT_W])
+        cell = t.cell(0, 0)
+        gb._clear(cell)
+        gb.shade(cell, "FFFFFF")
+        gb.cell_borders(
+            cell,
+            top=(8, GREY),
+            bottom=(8, GREY),
+            left=(8, GREY),
+            right=(8, GREY),
+        )
+        gb.cell_margins(cell, 130, 130, 180, 180)
+        for i, blk in enumerate(paras):
+            plain = _strip_ruby(blk["text"]).strip()
+            is_title = i == 0 and (
+                blk.get("style") == "GT_SubHead"
+                or (plain.startswith("【") and "】" in plain and len(plain) <= 60 and "。" not in plain)
+            )
+            if is_title:
+                p = gb.para(cell, "GT_Reading")
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p.paragraph_format.space_before = Pt(2)
+                p.paragraph_format.space_after = Pt(6)
+                p.paragraph_format.keep_with_next = True
+                write_rich(p, blk, bold=True)
+            elif i == 0 and plain.startswith("【") and "】" in plain:
+                # Merged title + passage in one paragraph (e.g. b09, b12): split out 【...】 as centered bold title
+                m_lead = re.match(r"^(\s*【[^】]+】)\s*(.+)$", blk["text"], re.DOTALL)
+                if m_lead and len(_strip_ruby(m_lead.group(1)).strip()) <= 60:
+                    p_t = gb.para(cell, "GT_Reading")
+                    p_t.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    p_t.paragraph_format.space_before = Pt(2)
+                    p_t.paragraph_format.space_after = Pt(6)
+                    p_t.paragraph_format.keep_with_next = True
+                    gb.add_text(p_t, m_lead.group(1).strip(), bold=True, check=False)
+                    p_b = gb.para(cell, "GT_Reading")
+                    gb.add_text(p_b, m_lead.group(2).strip(), check=False)
+                else:
+                    st = blk.get("style", "GT_Reading")
+                    if st in ("GT_TableText", "GT_Body", "GT_Note"):
+                        st = "GT_Reading"
+                    p = gb.para(cell, st)
+                    write_rich(p, blk)
+            else:
+                st = blk.get("style", "GT_Reading")
+                if st in ("GT_TableText", "GT_Body", "GT_Note"):
+                    st = "GT_Reading"
+                p = gb.para(cell, st)
+                write_rich(p, blk)
+        if not paras:
+            gb.para(cell, "GT_Reading")
+        return
+
+    cell = gb.box(doc, {"pattern": "pattern", "note": "note"}.get(kind, "culture"))
+    for blk in paras:
         st = blk.get("style", "GT_Note")
         if st in ("GT_TableText", "GT_Body"):
             is_formula = kind == "pattern" and len(_strip_ruby(blk["text"])) <= 60
             st = "GT_Pattern" if is_formula else "GT_Note"
-        if kind == "reading" and st == "GT_Note" and _is_japanese_passage([blk]):
-            st = "GT_Reading"
         write_rich(gb.para(cell, st), blk)
-    if not _cell_paras(data):
+    if not paras:
         gb.para(cell, "GT_Note")
 
 
@@ -373,7 +442,10 @@ def _render_culture(doc, block):
     body, pic = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_CULTURE)
     a, b = t.cell(0, 0), t.cell(0, 1)
-    _fill_cell(a, body, "GT_Note")
+    written = _fill_cell(a, body, "GT_Note")
+    body_paras = _cell_paras(body)
+    if written and body_paras and body_paras[0].get("style") == "GT_SubHead":
+        gb.icon_run(written[0], "culture", height_mm=4.0, leading_space=True, trailing_space=False)
     _fill_cell(b, pic, "GT_Placeholder", style="GT_Placeholder")
     gb.shade(a, AMBER_WASH)
     gb.shade(b, PLACEHOLDER_FILL)
@@ -404,9 +476,18 @@ def _fit_headers(widths: list[float], header: list[dict]) -> list[float]:
 def column_widths(block: dict, ncols: int) -> list[float]:
     rows = block["rows"]
     if ncols == len(rows[0]):
-        preset = TABLE_COLUMNS.get(tuple(_strip_ruby(_cell_text(c)) for c in rows[0]))
+        hdr = tuple(_strip_ruby(_cell_text(c)) for c in rows[0])
+        preset = TABLE_COLUMNS.get(hdr)
         if preset:
             return list(preset)
+        if (
+            ncols == 4
+            and "Hình" in hdr[0]
+            and "Nhân vật" in hdr[1]
+            and "Hồ sơ" in hdr[2]
+            and "Giọng" in hdr[3]
+        ):
+            return list(COLUMNS_CHARACTERS)
     src = block.get("widths_cm")
     if src and len(src) == ncols and min(src) > 0:
         return _fit_headers([w * CONTENT_W / sum(src) for w in src], rows[0])
@@ -498,8 +579,8 @@ def render_table(doc, block: dict) -> str:
         _render_banner(doc, block)
     elif kind == "audio":
         _render_audio(doc, block)
-    elif kind in ("pattern", "note", "reading"):
-        _render_box(doc, block, kind)
+    elif kind in ("pattern", "note", "reading", "culture_box"):
+        _render_box(doc, block, "culture" if kind == "culture_box" else kind)
     elif kind == "placeholder":
         _render_placeholder(doc, block)
     elif kind == "kanji":
@@ -525,7 +606,7 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
         p = gb.para(doc, style, jp)
         if vn:
             gb.add_text(p, "　" + vn, size=14.5, bold=False, color=BLUE_DARK, vn_font=FONT_VN_LIGHT)
-        gb.gradient_bar(doc, CONTENT_W, height_pt=2.8, fade_accent=GRADIENT_GEMINI[1], space_after_pt=6.0)
+        gb.gradient_bar(doc, CONTENT_W, height_pt=2.0, fade_accent=GRADIENT_GEMINI[0], space_after_pt=6.0)
         return p
     m = _SECTION_RE.match(text)
     if m and (style == "GT_Section" or (style in ("GT_SubHead", "GT_Body") and len(text) < 80)):
@@ -549,6 +630,27 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
         color = BLUE_DARK
     p = write_rich(gb.para(doc, style), {**block, "text": text},
                    check=not _is_placeholder(style, text), color=color)
+    if style == "GT_SubHead":
+        plain = _strip_ruby(text).strip()
+        icon_name = None
+        if plain.startswith("Mục tiêu bài học"):
+            icon_name = "goal"
+        elif plain.startswith(("Ⅰ", "I ")) and "漢字" in plain:
+            icon_name = "kanji"
+        elif plain.startswith(("Ⅱ", "II ")) and ("読みもの" in plain or "Bài đọc" in plain):
+            icon_name = "read"
+        elif plain.startswith(("Ⅲ", "III ")) and ("書く" in plain or "Luyện viết" in plain):
+            icon_name = "write"
+        elif "本文" in plain:
+            icon_name = "read"
+        elif "かいわ" in plain and not plain.startswith(("1", "2", "3", "4", "5", "6", "7", "8", "9")):
+            icon_name = "dialogue"
+        elif "オノマトペ" in plain:
+            icon_name = "important"
+        elif "読解のポイント" in plain:
+            icon_name = "tip"
+        if icon_name:
+            gb.icon_run(p, icon_name, height_mm=4.0, leading_space=True, trailing_space=False)
     if block.get("keep"):
         p.paragraph_format.keep_with_next = True
     return p
