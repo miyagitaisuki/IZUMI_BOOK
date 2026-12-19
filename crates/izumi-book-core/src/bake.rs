@@ -1632,7 +1632,7 @@ pub fn bake_book_with_profile(
                 if !sid.starts_with("KANJI_U") {
                     let ch = str_field(card, "char").to_string();
                     issuer.reg.ids.insert(
-                        sid.clone(),
+                        sid,
                         RegEntry {
                             status: "active".to_string(),
                             kind: "KNJ".to_string(),
