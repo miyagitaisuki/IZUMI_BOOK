@@ -588,9 +588,9 @@ def _make_fade_bar_png(accent_hex: str, width: int = 480, height: int = 10) -> b
 
 
 def _make_banner_bg_png(width: int = 668, height: int = 64) -> bytes:
-    """Vertical Gemini Blue -> Purple -> Pink gradient banner background + 4-color Google bottom strip.
+    """Horizontal Deep Google Blue -> Purple -> Pink gradient banner background + 4-color Google bottom strip.
 
-    Matches the approved vertical thumb-tab gradient (#4285F4 top -> #9B72CB mid -> #D96570 pink bottom)
+    Flows left-to-right (#174EA6 deep Google blue left -> #9B72CB purple mid -> #D96570 pink right)
     with rounded corners, subtle white divider at 20% width, and crisp 4-color Google strip.
     Pure stdlib PNG (100% deterministic across Windows & Linux CI).
     """
@@ -604,20 +604,25 @@ def _make_banner_bg_png(width: int = 668, height: int = 64) -> bytes:
     div_x = round(width * (COLUMNS_BANNER[0] / CONTENT_W))
     div_y0, div_y1 = round(grad_h * 0.22), round(grad_h * 0.78)
 
-    stops = [_rgb(c) for c in GRADIENT_GEMINI]
+    stops = [_rgb(BLUE_DARK), _rgb(GRADIENT_GEMINI[1]), _rgb(GRADIENT_GEMINI[2])]
     segs = len(stops) - 1
     google_rgbs = [_rgb(c) for c in GOOGLE_4]
+
+    # Precompute horizontal gradient row (left blue -> mid purple -> right pink)
+    horiz_grad: list[tuple[int, int, int]] = []
+    for x in range(width):
+        t = (x / max(width - 1, 1)) * segs
+        i = min(int(t), segs - 1)
+        f = t - i
+        horiz_grad.append((
+            round(stops[i][0] * (1 - f) + stops[i + 1][0] * f),
+            round(stops[i][1] * (1 - f) + stops[i + 1][1] * f),
+            round(stops[i][2] * (1 - f) + stops[i + 1][2] * f),
+        ))
 
     raw = bytearray()
     for y in range(height):
         raw.append(0)  # filter type None
-        if y < grad_h:
-            t = (y / max(grad_h - 1, 1)) * segs
-            i = min(int(t), segs - 1)
-            f = t - i
-            gr = round(stops[i][0] * (1 - f) + stops[i + 1][0] * f)
-            gg = round(stops[i][1] * (1 - f) + stops[i + 1][1] * f)
-            gb_ = round(stops[i][2] * (1 - f) + stops[i + 1][2] * f)
         for x in range(width):
             # Rounded corner mask against #FFFFFF
             inside = True
@@ -633,6 +638,7 @@ def _make_banner_bg_png(width: int = 668, height: int = 64) -> bytes:
             if not inside:
                 raw.extend((255, 255, 255))
             elif y < grad_h:
+                gr, gg, gb_ = horiz_grad[x]
                 if div_y0 <= y <= div_y1 and abs(x - div_x) <= 0:
                     # Subtle translucent white divider (45% white blended over gradient)
                     raw.extend((

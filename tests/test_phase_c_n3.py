@@ -143,7 +143,7 @@ def _make_sample_lesson(book_no: int = 13, lesson_no: int = 1) -> N3LessonData:
         dialogue_lines=[("いずみ先生", "みなさん、準備{じゅんび}はいいですか。")],
         audio_code="13-01",
         vocab_items=[
-            N3VocabItem("Danh từ", "会議{かいぎ}", "Cuộc họp", "会議を開く"),
+            N3VocabItem("Danh từ", "会議{かいぎ}", "Cuộc họp", "会議{かいぎ}を開{ひら}く"),
         ],
         onomatopoeia=[("ぎりぎり", "Sát nút, vừa kịp lúc")],
         grammar_points=[
@@ -155,14 +155,19 @@ def _make_sample_lesson(book_no: int = 13, lesson_no: int = 1) -> N3LessonData:
             ),
         ],
         contrast_rows=[
-            N3ContrastRow("ことにする / ことになる", "行くことにした", "天気が行くことにした", "Chủ ý cá nhân vs quyết định khách quan"),
+            N3ContrastRow(
+                "ことにする / ことになる",
+                "行{い}くことにした",
+                "天気{てんき}が行{い}くことにした",
+                "Chủ ý cá nhân vs quyết định khách quan",
+            ),
         ],
-        star_drills=["私は　＿　＿　★　＿　ことにしました。"],
-        passage_drills=["次の文章の（1）に入る最もよいものを選びなさい。"],
+        star_drills=["私{わたし}は　＿　＿　★　＿　ことにしました。"],
+        passage_drills=["次{つぎ}の文章{ぶんしょう}の（1）に入{はい}る最{もっと}もよいものを選{えら}びなさい。"],
         kanji_cards=[
             N3KanjiCard("議", ["ギ"], [], "Thảo luận, nghị luận", [("会議{かいぎ}", "かいぎ", "Cuộc họp")]),
         ],
-        homophones=[("会議", "かいぎ", "Cuộc họp"), ("懐疑", "かいぎ", "Sự hoài nghi")],
+        homophones=[("会議{かいぎ}", "かいぎ", "Cuộc họp"), ("懐疑{かいぎ}", "かいぎ", "Sự hoài nghi")],
         reading_strategy=["Xác định câu chủ đề ở đầu hoặc cuối đoạn văn."],
         info_search_prompt="Đọc lịch họp và tìm giờ bắt đầu.",
         discussion_prompts=["Làm việc nhóm có lợi ích gì?"],
@@ -307,10 +312,51 @@ def test_build_n3_booklet_docx_creates_valid_cantsplit_docx(tmp_path: Path) -> N
     w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     with zipfile.ZipFile(out) as zf:
         root = ET.fromstring(zf.read("word/document.xml"))
-    full_text = "".join(t.text or "" for t in root.iter(f"{w_ns}t"))
+    # Extract visible base text (excluding <w:rt> furigana runs)
+    rt_texts = {
+        t for rt in root.iter(f"{w_ns}rt") for t in rt.iter(f"{w_ns}t")
+    }
+    full_text = "".join(
+        t.text or "" for t in root.iter(f"{w_ns}t") if t not in rt_texts
+    )
     for spec in N3_SECTION_SPECS:
         assert spec.label_jp in full_text
 
     # Every table row must have <w:cantSplit/>
     for tr in root.iter(f"{w_ns}tr"):
         assert tr.find(f"{w_ns}trPr/{w_ns}cantSplit") is not None
+
+
+def test_build_n3_booklet_docx_multi_lesson_passes_audit_and_zero_warnings(
+    tmp_path: Path,
+) -> None:
+    from docx import Document
+
+    from izumi_book.qc import audit_docx
+
+    lesson1 = _make_sample_lesson(13, 1)
+    lesson2 = _make_sample_lesson(13, 2)
+    lesson2.kanji_cards = [
+        N3KanjiCard("王", ["オウ"], [], "Vua", [("王子{おうじ}", "おうじ", "Hoàng tử")]),
+    ]
+    book = N3BookData(
+        book_no=13,
+        title="日本語 N3 — Cuốn 13",
+        lessons=[lesson1, lesson2],
+    )
+    out = build_n3_booklet_docx(book, tmp_path / "b13_multi.docx")
+    warnings_file = tmp_path / "build_warnings.json"
+    assert warnings_file.exists()
+    assert json.loads(warnings_file.read_text(encoding="utf-8")) == []
+
+    doc = Document(str(out))
+    assert len(doc.sections) == 2
+
+    report = audit_docx(
+        out,
+        builder_warnings=json.loads(warnings_file.read_text(encoding="utf-8")),
+        require_brand="IZUMI BOOK",
+        expect_thumb_tabs=True,
+    )
+    assert report.passed, report.errors
+    assert report.stats["thumb_tab_headers"] == 4
