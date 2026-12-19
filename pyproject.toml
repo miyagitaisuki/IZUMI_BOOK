@@ -27,6 +27,10 @@ izumi-book = "izumi_book.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# design.py loads the locked Rust token snapshot at import time; ship it with wheel installs too.
+[tool.setuptools.data-files]
+"schemas" = ["schemas/design_tokens.v2.json"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

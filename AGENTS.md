@@ -12,3 +12,11 @@
   - Hermes Agent chỉ còn duy nhất 1 bot là `Aoi`; `Izumi` là tên trợ lý Antigravity; cùng `Nagi` và `Claude`.
 - **Sổ Cái Tổng (`QUY_LUAT` R01–R07):**
   - Sau khi thầy duyệt `git push` lần đầu, nhân bản 1 tab chuẩn trên `Sổ Cái Tổng` đặt tên chính xác `IZUMI_BOOK` (R06) và ghi mọi sự kiện `COMMIT`, `PUSH`, `PR_OPEN`, `MERGE`, `CI_CHECK`, `BLOCKED`, `NOTE` vào tab `IZUMI_BOOK`.
+- **Kiến trúc Hybrid Rust Core + Thin Python Renderer (đã hoàn tất PR-1 → PR-5):**
+  - Rust core `crates/izumi-book-core` + CLI `izumi-book-rs` sở hữu design tokens, series profile, Lesson Contract, bake, preflight, Layout IR và XML QC Strict Style v2; Python chỉ render DOCX qua `src/izumi_book/renderer/render_ir.py` (gọi helper `builder.py`/`kanji.py`/`icons.py`/`postprocess.save_docx`) và giữ vỏ CLI tương thích `python -m izumi_book`.
+  - Lệnh chuẩn (chạy từ gốc repo): `cargo run --locked -p izumi-book-cli -- dump-tokens --sha256`; `bake`; `preflight`; `compile-ir`; `publish`; `qc`; `dump-ir-schema`. Chi tiết luồng: `docs/PUBLISHING_ARCHITECTURE.md`.
+  - `src/izumi_book/design.py` nạp trực tiếp `schemas/design_tokens.v2.json`; kiểm đồng bộ 1-1 bằng `python -m pytest -q tests/test_design_tokens_sync.py`.
+- **Khóa Design Tokens (Luật cứng — cấm AI tự sửa):**
+  - **Cấm tuyệt đối** tự sửa `crates/izumi-book-core/src/design.rs`, `schemas/design_tokens.v2.json`, hoặc hằng `DESIGN_TOKENS_V2_SHA256` (`826452614b026b1192b479b4a7bf8382f1688306dc425aa968783dd741c24c02`) khi chưa có chỉ thị/phê duyệt rõ ràng của tác giả.
+  - Muốn đổi màu/font/style/geometry hợp lệ: sửa `design.rs` → chạy `dump-tokens > schemas/design_tokens.v2.json` → chờ tác giả duyệt hash mới → cập nhật test khóa → chạy `cargo test --workspace --locked` và `tests/test_design_tokens_sync.py`.
+  - Không sửa tay `schemas/design_tokens.v2.json`; không hard-code mã màu/font mới trong Python; mọi sửa đổi token phải giữ CI `parity-smoke` xanh.

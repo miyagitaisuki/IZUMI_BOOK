@@ -1,0 +1,593 @@
+{
+  "counts": {
+    "icons": 14,
+    "roles": 5,
+    "sections": 9,
+    "styles": 22,
+    "tables": 11
+  },
+  "neutral_colors": [
+    "auto",
+    "FFFFFF",
+    "000000"
+  ],
+  "page": {
+    "content_width_cm": 16.7,
+    "height_cm": 29.7,
+    "id": "a4",
+    "margins_cm": {
+      "bottom_cm": 2.0,
+      "left_cm": 2.4,
+      "right_cm": 1.9,
+      "top_cm": 2.0
+    },
+    "width_cm": 21.0
+  },
+  "pages": [
+    {
+      "content_width_cm": 16.7,
+      "height_cm": 29.7,
+      "id": "a4",
+      "margins_cm": {
+        "bottom_cm": 2.0,
+        "left_cm": 2.4,
+        "right_cm": 1.9,
+        "top_cm": 2.0
+      },
+      "width_cm": 21.0
+    },
+    {
+      "content_width_cm": 14.6,
+      "height_cm": 25.0,
+      "id": "b5",
+      "margins_cm": {
+        "bottom_cm": 2.0,
+        "left_cm": 1.5,
+        "right_cm": 1.5,
+        "top_cm": 2.0
+      },
+      "width_cm": 17.6
+    }
+  ],
+  "sections": [
+    {
+      "icon": "dialogue",
+      "icon_label": "Hội thoại",
+      "id": "dialogue",
+      "jp_kana": "かいわ",
+      "number": 1,
+      "role": "dialogue",
+      "vn_label": "Hội thoại"
+    },
+    {
+      "icon": "vocab",
+      "icon_label": "Từ vựng",
+      "id": "vocabulary",
+      "jp_kana": "ことば",
+      "number": 2,
+      "role": "vocab",
+      "vn_label": "Từ vựng"
+    },
+    {
+      "icon": "grammar",
+      "icon_label": "Ngữ pháp",
+      "id": "grammar",
+      "jp_kana": "ぶんぽう",
+      "number": 3,
+      "role": "grammar",
+      "vn_label": "Ngữ pháp"
+    },
+    {
+      "icon": "alert",
+      "icon_label": "Chú ý",
+      "id": "expression_notes",
+      "jp_kana": "ひょうげんノート",
+      "number": 4,
+      "role": "alert",
+      "vn_label": "Ghi chú cách nói"
+    },
+    {
+      "icon": "practice",
+      "icon_label": "Luyện tập",
+      "id": "practice",
+      "jp_kana": "れんしゅう",
+      "number": 5,
+      "role": "vocab",
+      "vn_label": "Luyện tập"
+    },
+    {
+      "icon": "kanji",
+      "icon_label": "Kanji",
+      "id": "reading_writing",
+      "jp_kana": "よみかき",
+      "number": 6,
+      "role": "vocab",
+      "vn_label": "Đọc – Viết"
+    },
+    {
+      "icon": "practice",
+      "icon_label": "Luyện tập",
+      "id": "review_practice",
+      "jp_kana": "まとめのれんしゅう",
+      "number": 7,
+      "role": "vocab",
+      "vn_label": "Luyện tập tổng hợp"
+    },
+    {
+      "icon": "culture",
+      "icon_label": "Văn hóa",
+      "id": "culture",
+      "jp_kana": "ぶんか",
+      "number": 8,
+      "role": "dialogue",
+      "vn_label": "Văn hóa"
+    },
+    {
+      "icon": "goal",
+      "icon_label": "Mục tiêu",
+      "id": "self_evaluation",
+      "jp_kana": "じこひょうか",
+      "number": 9,
+      "role": "vocab",
+      "vn_label": "Tự đánh giá"
+    }
+  ],
+  "tables": [
+    {
+      "id": "lesson_banner",
+      "ratios": [
+        0.198,
+        0.802
+      ],
+      "weights": [
+        198,
+        802
+      ],
+      "widths_cm": [
+        3.3066,
+        13.3934
+      ]
+    },
+    {
+      "id": "audio",
+      "ratios": [
+        0.82,
+        0.18
+      ],
+      "weights": [
+        820,
+        180
+      ],
+      "widths_cm": [
+        13.693999999999999,
+        3.006
+      ]
+    },
+    {
+      "id": "vocab_four_column",
+      "ratios": [
+        0.192,
+        0.299,
+        0.437,
+        0.072
+      ],
+      "weights": [
+        192,
+        299,
+        437,
+        72
+      ],
+      "widths_cm": [
+        3.2064,
+        4.9933,
+        7.297899999999999,
+        1.2024
+      ]
+    },
+    {
+      "id": "kanji_words",
+      "ratios": [
+        0.276,
+        0.299,
+        0.425
+      ],
+      "weights": [
+        276,
+        299,
+        425
+      ],
+      "widths_cm": [
+        4.6092,
+        4.9933,
+        7.097499999999999
+      ]
+    },
+    {
+      "id": "self_evaluation",
+      "ratios": [
+        0.658,
+        0.114,
+        0.114,
+        0.114
+      ],
+      "weights": [
+        658,
+        114,
+        114,
+        114
+      ],
+      "widths_cm": [
+        10.9886,
+        1.9038,
+        1.9038,
+        1.9038
+      ]
+    },
+    {
+      "id": "kanji_card",
+      "ratios": [
+        0.138,
+        0.347,
+        0.515
+      ],
+      "weights": [
+        138,
+        347,
+        515
+      ],
+      "widths_cm": [
+        2.3046,
+        5.794899999999999,
+        8.6005
+      ]
+    },
+    {
+      "id": "characters",
+      "ratios": [
+        0.156,
+        0.174,
+        0.467,
+        0.203
+      ],
+      "weights": [
+        156,
+        174,
+        467,
+        203
+      ],
+      "widths_cm": [
+        2.6052,
+        2.9057999999999997,
+        7.7989,
+        3.3901
+      ]
+    },
+    {
+      "id": "goal_evaluation",
+      "ratios": [
+        0.838,
+        0.162
+      ],
+      "weights": [
+        838,
+        162
+      ],
+      "widths_cm": [
+        13.994599999999998,
+        2.7054
+      ]
+    },
+    {
+      "id": "kanji_detail",
+      "ratios": [
+        0.114,
+        0.15,
+        0.132,
+        0.114,
+        0.191,
+        0.299
+      ],
+      "weights": [
+        114,
+        150,
+        132,
+        114,
+        191,
+        299
+      ],
+      "widths_cm": [
+        1.9038,
+        2.505,
+        2.2044,
+        1.9038,
+        3.1896999999999998,
+        4.9933
+      ]
+    },
+    {
+      "id": "table_of_contents",
+      "ratios": [
+        0.144,
+        0.455,
+        0.401
+      ],
+      "weights": [
+        144,
+        455,
+        401
+      ],
+      "widths_cm": [
+        2.4048,
+        7.5985,
+        6.6967
+      ]
+    },
+    {
+      "id": "culture",
+      "ratios": [
+        0.623,
+        0.377
+      ],
+      "weights": [
+        623,
+        377
+      ],
+      "widths_cm": [
+        10.4041,
+        6.2959
+      ]
+    }
+  ],
+  "theme": {
+    "colors": {
+      "amber_accent": "F29900",
+      "amber_dark": "7A4100",
+      "amber_wash": "FEF7E6",
+      "blue": "1A73E8",
+      "blue_dark": "174EA6",
+      "blue_light": "EEF4FE",
+      "blue_wash": "F4F8FE",
+      "g_blue": "4285F4",
+      "g_green": "1E8E3E",
+      "g_red": "D93025",
+      "g_yellow": "F29900",
+      "green_accent": "1E8E3E",
+      "green_dark": "0D5A2A",
+      "green_wash": "EBF7EE",
+      "grey": "3C4043",
+      "grey_accent": "5F6368",
+      "grey_wash": "F3F4F6",
+      "hairline": "E2E8F0",
+      "placeholder_fill": "F8FAFC",
+      "preview_orange": "E67700",
+      "preview_orange_dark": "B45309",
+      "red": "A50E0E",
+      "red_accent": "D93025",
+      "red_wash": "FCEEEF"
+    },
+    "fonts": {
+      "jp": "UD Digi Kyokasho NP",
+      "vn": "Inter 18pt",
+      "vn_light": "Inter 18pt Light",
+      "vn_semibold": "Inter 18pt SemiBold"
+    },
+    "google_4": [
+      "4285F4",
+      "D93025",
+      "F29900",
+      "1E8E3E"
+    ],
+    "gradients": {
+      "banner_stops": [
+        "0B57D0",
+        "3186FF",
+        "749BFF",
+        "9B72CB"
+      ],
+      "blue_white": [
+        "1A73E8",
+        "8AB4F8",
+        "FFFFFF"
+      ],
+      "gemini": [
+        "4285F4",
+        "9B72CB",
+        "D96570"
+      ]
+    },
+    "icons": [
+      {
+        "gradient": {
+          "bottom": "9B72CB",
+          "top": "4285F4"
+        },
+        "id": "listen",
+        "label": "Tập nghe"
+      },
+      {
+        "gradient": {
+          "bottom": "E67700",
+          "top": "FBBC04"
+        },
+        "id": "speak",
+        "label": "Tập nói"
+      },
+      {
+        "gradient": {
+          "bottom": "1A73E8",
+          "top": "24C1E0"
+        },
+        "id": "read",
+        "label": "Tập đọc"
+      },
+      {
+        "gradient": {
+          "bottom": "0D5A2A",
+          "top": "34A853"
+        },
+        "id": "write",
+        "label": "Tập viết"
+      },
+      {
+        "gradient": {
+          "bottom": "E67700",
+          "top": "FBBC04"
+        },
+        "id": "dialogue",
+        "label": "Hội thoại"
+      },
+      {
+        "gradient": {
+          "bottom": "0D5A2A",
+          "top": "34A853"
+        },
+        "id": "vocab",
+        "label": "Từ vựng"
+      },
+      {
+        "gradient": {
+          "bottom": "174EA6",
+          "top": "4285F4"
+        },
+        "id": "grammar",
+        "label": "Ngữ pháp"
+      },
+      {
+        "gradient": {
+          "bottom": "6D4AFF",
+          "top": "AF87DC"
+        },
+        "id": "kanji",
+        "label": "Kanji"
+      },
+      {
+        "gradient": {
+          "bottom": "D96570",
+          "top": "F28B82"
+        },
+        "id": "culture",
+        "label": "Văn hóa"
+      },
+      {
+        "gradient": {
+          "bottom": "A50E0E",
+          "top": "EE675C"
+        },
+        "id": "alert",
+        "label": "Chú ý"
+      },
+      {
+        "gradient": {
+          "bottom": "E67700",
+          "top": "FF9E2C"
+        },
+        "id": "important",
+        "label": "Quan trọng"
+      },
+      {
+        "gradient": {
+          "bottom": "E67700",
+          "top": "FBBC04"
+        },
+        "id": "tip",
+        "label": "Mẹo / Ghi chú"
+      },
+      {
+        "gradient": {
+          "bottom": "0D5A2A",
+          "top": "34A853"
+        },
+        "id": "practice",
+        "label": "Luyện tập"
+      },
+      {
+        "gradient": {
+          "bottom": "9B72CB",
+          "top": "4285F4"
+        },
+        "id": "goal",
+        "label": "Mục tiêu"
+      }
+    ],
+    "id": "izumi-style-v2",
+    "legacy_colors": {
+      "legacy_blue": "1F5FAD",
+      "legacy_blue_light": "E3EEF9",
+      "legacy_placeholder_fill": "F4F8FC",
+      "legacy_red": "C8102E"
+    },
+    "pastel_washes": [
+      "EEF4FE",
+      "EBF7EE",
+      "FEF7E6",
+      "FCEEEF",
+      "F3F4F6"
+    ],
+    "roles": [
+      {
+        "role": "grammar",
+        "tone": {
+          "accent": "1A73E8",
+          "dark": "174EA6",
+          "pastel": "EEF4FE"
+        }
+      },
+      {
+        "role": "vocab",
+        "tone": {
+          "accent": "1E8E3E",
+          "dark": "0D5A2A",
+          "pastel": "EBF7EE"
+        }
+      },
+      {
+        "role": "dialogue",
+        "tone": {
+          "accent": "F29900",
+          "dark": "7A4100",
+          "pastel": "FEF7E6"
+        }
+      },
+      {
+        "role": "alert",
+        "tone": {
+          "accent": "D93025",
+          "dark": "A50E0E",
+          "pastel": "FCEEEF"
+        }
+      },
+      {
+        "role": "muted",
+        "tone": {
+          "accent": "5F6368",
+          "dark": "3C4043",
+          "pastel": "F3F4F6"
+        }
+      }
+    ],
+    "styles": [
+      "GT_Body",
+      "GT_LessonTitle",
+      "GT_LessonGoal",
+      "GT_Section",
+      "GT_SubHead",
+      "GT_Instruction",
+      "GT_Dialogue",
+      "GT_Scene",
+      "GT_Example",
+      "GT_Exercise",
+      "GT_Pattern",
+      "GT_Note",
+      "GT_TableText",
+      "GT_TableHead",
+      "GT_Placeholder",
+      "GT_Caption",
+      "GT_Figure",
+      "GT_Reading",
+      "GT_TOC",
+      "GT_Guide",
+      "GT_GuideHead",
+      "GT_Spacer"
+    ]
+  }
+}

@@ -135,6 +135,13 @@ jobs:
           assert py['warnings'] == [] and rs['warnings'] == [], f'WARNINGS: py={py[\"warnings\"]}, rs={rs[\"warnings\"]}'
           print('[PARITY PASS] Python QC and Rust QC both returned passed=True, 0 errors, 0 warnings.')
           "
+      - name: Verify design_tokens.v2.json zero drift vs dump-tokens
+        run: |
+          set -euo pipefail
+          cargo run --locked -q -p izumi-book-cli -- dump-tokens > /tmp/design_tokens.live.json
+          diff -u schemas/design_tokens.v2.json /tmp/design_tokens.live.json
+          test "$(cargo run --locked -q -p izumi-book-cli -- dump-tokens --sha256)" = "826452614b026b1192b479b4a7bf8382f1688306dc425aa968783dd741c24c02"
+          echo "[TOKENS PASS] schemas/design_tokens.v2.json matches dump-tokens and SHA-256 lock."
       - name: Rust publish smoke (Layout IR -> Python renderer -> Rust Strict Style v2 QC)
         run: |
           set -euo pipefail
