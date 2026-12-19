@@ -36,6 +36,7 @@ cargo run --locked -p izumi-book-cli -- qc /tmp/published/student.docx --require
 ```
 
 - `publish` chỉ trả exit 0 khi `audit_docx` PASS với **0 error, 0 warning** (đọc cả `build_warnings.json` cạnh DOCX); có `--assets-dir`, `--require-illustrations`, `--allow-legacy`, `--kanji-ceiling`, `--theme`, `--page`, `--series`.
+- `publish` dispatch theo `target.format`: `docx` đi `compile_layout_ir` → `render_ir` → `audit_docx`; `qbank_json` / `studio_manifest` gọi `export_lesson_targets`, ghi JSON vào `<out>/<stable_id>/` (`qbank_chapter_scope.json`, `qbank_questions.json`, hoặc `studio_manifest.json`) — không ghi DOCX; format khác fail-fast. `--assets-dir`/`--require-illustrations` chỉ dành cho target `docx`.
 - `compile-ir` từ chối `asset_key` chứa đường dẫn tuyệt đối; minh họa NetaYume tìm theo thứ tự `--assets-dir` → `IZUMI_BOOK_EXTERNAL_ASSETS` → `<repo>/assets`.
 
 ### Khóa Design Tokens — luật cứng cho AI

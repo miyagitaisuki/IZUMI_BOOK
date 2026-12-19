@@ -13,7 +13,9 @@ use izumi_book_core::contract::{
 use izumi_book_core::design::{dump_tokens, tokens_sha256, PageId, ThemeId};
 use izumi_book_core::layout_ir::{compile_layout_ir, schema_text};
 use izumi_book_core::preflight::{run_preflight, LessonStandard};
-use izumi_book_core::publication::load_publication;
+use izumi_book_core::publication::{
+    check_book_id, export_lesson_targets, load_publication, Target,
+};
 use izumi_book_core::qc::{audit_docx, QcOptions, DEFAULT_KANJI_CEILING};
 use izumi_book_core::series::{SeriesId, SeriesProfile};
 use std::path::{Path, PathBuf};
@@ -587,6 +589,24 @@ fn run(cli: Cli) -> Result<u8, Failure> {
             }
             let (loaded, resolved) =
                 resolve_publication_target(&publication_path, &profile, &target)?;
+            check_book_id(&book, &loaded, &profile).map_err(|err| Failure::error(err.message))?;
+            match resolved.format.as_str() {
+                "docx" => {}
+                "qbank_json" | "studio_manifest" => {
+                    if require_illustrations || assets_dir.is_some() {
+                        return Err(Failure::error(format!(
+                            "--assets-dir/--require-illustrations apply to docx targets only; target '{target}' is {}",
+                            resolved.format
+                        )));
+                    }
+                    return publish_data_target(&book, &resolved, &profile, &target, &out);
+                }
+                other => {
+                    return Err(Failure::error(format!(
+                        "target '{target}' has format '{other}' which `publish` cannot build"
+                    )));
+                }
+            }
             let document = compile_layout_ir(&book, &resolved, &profile, theme_id, page_id)
                 .map_err(Failure::error)?;
             let stamp = std::time::SystemTime::now()
@@ -709,6 +729,47 @@ fn run(cli: Cli) -> Result<u8, Failure> {
             result.map(|()| 0)
         }
     }
+}
+
+/// Writes the data targets (`qbank_json`, `studio_manifest`) of one publication target: one folder
+/// per lesson `stable_id`, mirroring `publication.export_lesson_targets`. Never writes a DOCX.
+fn publish_data_target(
+    book: &serde_json::Value,
+    target_cfg: &Target,
+    profile: &SeriesProfile,
+    target: &str,
+    out: &Path,
+) -> Result<u8, Failure> {
+    let lessons = book
+        .get("lessons")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| Failure::error("baked book has no lessons array".to_string()))?;
+    if lessons.is_empty() {
+        return Err(Failure::error(
+            "baked book has no lesson to publish".to_string(),
+        ));
+    }
+    std::fs::create_dir_all(out)
+        .map_err(|err| Failure::error(format!("Cannot create {}: {err}", out.display())))?;
+    let mut count = 0usize;
+    for lesson in lessons {
+        let stable_id = lesson
+            .get("stable_id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| Failure::error("a baked lesson has no stable_id".to_string()))?;
+        let folder = out.join(stable_id);
+        std::fs::create_dir_all(&folder)
+            .map_err(|err| Failure::error(format!("Cannot create {}: {err}", folder.display())))?;
+        let files =
+            export_lesson_targets(lesson, target_cfg, &folder, profile).map_err(Failure::error)?;
+        count += files.len();
+    }
+    println!(
+        "[IZUMI BOOK PUBLISH] PASS | target={target} | {} file(s) | {}",
+        count,
+        out.display()
+    );
+    Ok(0)
 }
 
 fn publication_path_for(publication: Option<PathBuf>, baked: &Path) -> PathBuf {
