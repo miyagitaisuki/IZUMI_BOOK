@@ -75,9 +75,22 @@ SECTION_ROLE: dict[str, str] = {
     "9": "vocab",
 }
 
+SECTION_ICON: dict[str, str] = {
+    "1": "dialogue",
+    "2": "vocab",
+    "3": "grammar",
+    "4": "alert",
+    "5": "practice",
+    "6": "kanji",
+    "7": "practice",
+    "8": "culture",
+    "9": "goal",
+}
+
 # --- Gemini gradients (blue -> purple -> pink at bottom, matching thumb tab) -----------
 GRADIENT_GEMINI = ("4285F4", "9B72CB", "D96570")
 GRADIENT_BLUE_WHITE = ("1A73E8", "8AB4F8", "FFFFFF")
+BANNER_GRADIENT_STOPS = ("0B57D0", "3186FF", "749BFF", GRADIENT_GEMINI[1])
 
 # Google Gradient semantic pairs (top/bright -> bottom/deep) for pedagogy icons
 ICON_GRADIENTS: dict[str, tuple[str, str]] = {
@@ -168,6 +181,7 @@ COLUMNS_AUDIO = (13.7, 3.0)
 COLUMNS_CULTURE = (10.4, 6.3)
 
 COLUMNS_TOC = (2.4, 7.6, 6.7)
+COLUMNS_CHARACTERS = (2.6, 2.9, 7.8, 3.4)
 
 TABLE_COLUMNS = {
     ("Nhóm", "ことば", "Nghĩa", "＊"): COLUMNS_VOCAB,
@@ -176,7 +190,7 @@ TABLE_COLUMNS = {
     ("Tôi có thể…", "◎ Tốt", "○ Được", "△ Chưa"): COLUMNS_SELF_EVAL,
     ("Tôi có thể…", "◎", "○", "△"): COLUMNS_SELF_EVAL,
     ("Mục tiêu Can-do", "Đánh giá"): (14.0, 2.7),
-    ("Hình", "Nhân vật", "Hồ sơ", "Giọng audio"): (2.6, 2.9, 8.0, 3.2),
+    ("Hình", "Nhân vật", "Hồ sơ", "Giọng audio"): COLUMNS_CHARACTERS,
     ("Chữ Hán", "Furigana", "Romaji", "Từ loại", "Nghĩa tiếng Việt", "Ví dụ thực tế"):
         (1.9, 2.5, 2.2, 1.9, 3.2, 5.0),
 }

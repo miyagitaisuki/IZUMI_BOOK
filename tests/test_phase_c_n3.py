@@ -350,7 +350,7 @@ def test_build_n3_booklet_docx_multi_lesson_passes_audit_and_zero_warnings(
     assert json.loads(warnings_file.read_text(encoding="utf-8")) == []
 
     doc = Document(str(out))
-    assert len(doc.sections) == 2
+    assert len(doc.sections) == 3  # front matter (TOC + Characters) + 2 lessons
 
     report = audit_docx(
         out,
@@ -360,3 +360,54 @@ def test_build_n3_booklet_docx_multi_lesson_passes_audit_and_zero_warnings(
     )
     assert report.passed, report.errors
     assert report.stats["thumb_tab_headers"] == 4
+
+
+def test_n3_icons_after_headings_reading_box_and_kanji_trace(tmp_path: Path) -> None:
+    from izumi_book import builder as gb
+
+    book = N3BookData(
+        book_no=13,
+        title="IZUMI BOOK 13",
+        lessons=[_make_sample_lesson(13, 1)],
+    )
+    book.lessons[0].context_text = ["【お知{し}らせ】テスト", "本文{ほんぶん}です。"]
+    book.lessons[0].passage_drills = [
+        "選{えら}びなさい。\n【大学{だいがく}】\nこれはテストだ。\n（ 1 ）1. は　2. が"
+    ]
+    out = build_n3_booklet_docx(book, tmp_path / "b13_icons.docx")
+
+    w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(out) as zf:
+        doc_xml = zf.read("word/document.xml")
+        root = ET.fromstring(doc_xml)
+
+    # 1) Every icon drawing in GT_Section / GT_SubHead must come AFTER the heading text run.
+    checked_headings = 0
+    for p in root.iter(f"{w_ns}p"):
+        pstyle = p.find(f"{w_ns}pPr/{w_ns}pStyle")
+        if pstyle is None or pstyle.get(f"{w_ns}val") not in ("GT_Section", "GT_SubHead"):
+            continue
+        runs = p.findall(f"{w_ns}r")
+        first_text_idx = next((i for i, r in enumerate(runs) if any((t.text or "").strip() for t in r.iter(f"{w_ns}t"))), None)
+        drawing_idxs = [i for i, r in enumerate(runs) if r.find(f"{w_ns}drawing") is not None]
+        if drawing_idxs:
+            assert first_text_idx is not None
+            assert all(di > first_text_idx for di in drawing_idxs), "Icon appeared before heading text"
+            checked_headings += 1
+    assert checked_headings >= 10
+
+    # 2) Kanji tracing grid PNG must be embedded in N3 Kanji cards.
+    assert b"KanjiTrace " in doc_xml
+
+    # 3) reading_box returns None on empty input and creates 4-sided framed box with centered bold title.
+    gb.reset_state()
+    d2 = gb.setup_document()
+    assert gb.reading_box(d2, []) is None
+    tbl = gb.reading_box(d2, ["【題{だい}】", "本文{ほんぶん}です。"])
+    assert tbl is not None
+    borders = tbl.cell(0, 0)._tc.find(f"{w_ns}tcPr/{w_ns}tcBorders")
+    for side in ("top", "bottom", "left", "right"):
+        assert borders.find(f"{w_ns}{side}").get(f"{w_ns}val") == "single"
+    title_p = tbl.cell(0, 0).paragraphs[0]
+    assert title_p.alignment == 1  # WD_ALIGN_PARAGRAPH.CENTER
+

@@ -12,16 +12,23 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+from .config import (
+    MAIN_CHARACTERS,
+    SUPPORTING_CHARACTER_POLICY,
+)
 from .design import (
     AMBER_ACCENT,
     AMBER_DARK,
     AMBER_WASH,
+    BANNER_GRADIENT_STOPS,
     BLUE,
     BLUE_DARK,
     COLUMNS_AUDIO,
     COLUMNS_BANNER,
+    COLUMNS_CHARACTERS,
     COLUMNS_CULTURE,
     COLUMNS_SELF_EVAL,
+    COLUMNS_TOC,
     COLUMNS_VOCAB,
     CONTENT_W,
     FONT_JP,
@@ -45,10 +52,11 @@ from .design import (
     RED,
     RED_WASH,
     ROLES,
+    SECTION_ICON,
     SECTION_ROLE,
     STYLE_SPECS,
 )
-from .icons import get_icon_bytes
+from .icons import get_icon_bytes, list_icons
 
 RUBY_RATIO = 0.66
 RUBY_MIN_PT = 8
@@ -369,8 +377,16 @@ def preview_run(
     return p
 
 
-def icon_run(p, name: str, height_mm: float = 4.0, trailing_space: bool = True):
+def icon_run(
+    p,
+    name: str,
+    height_mm: float = 4.0,
+    trailing_space: bool = True,
+    leading_space: bool = False,
+):
     """Insert an inline Google Gradient pedagogy icon PNG scaled cleanly to ``height_mm``."""
+    if leading_space:
+        p.add_run(" ")
     r = p.add_run()
     r.add_picture(io.BytesIO(get_icon_bytes(name)), height=Cm(height_mm / 10.0))
     if trailing_space:
@@ -567,8 +583,13 @@ def _make_gradient_png(colors: tuple[str, ...], width: int = 400, height: int = 
     return png
 
 
-def _make_fade_bar_png(accent_hex: str, width: int = 480, height: int = 10) -> bytes:
-    """Smooth horizontal fade from solid accent_hex (first 16%) to white (#FFFFFF)."""
+def _smoothstep(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _make_fade_bar_png(accent_hex: str, width: int = 640, height: int = 8) -> bytes:
+    """Editorial hairline fade rule: solid accent (first 12%) easing smoothly to #FFFFFF via cubic smoothstep."""
     key = ("fade", accent_hex, width, height)
     if key in _GRAD_PNG_CACHE:
         return _GRAD_PNG_CACHE[key]
@@ -576,8 +597,7 @@ def _make_fade_bar_png(accent_hex: str, width: int = 480, height: int = 10) -> b
     row = bytearray([0])
     for x in range(width):
         ratio = x / max(width - 1, 1)
-        f = 0.0 if ratio < 0.16 else min(1.0, (ratio - 0.16) / 0.80)
-        f = f**1.15
+        f = 0.0 if ratio < 0.12 else _smoothstep((ratio - 0.12) / 0.80)
         r = round(ar * (1 - f) + 255 * f)
         g = round(ag * (1 - f) + 255 * f)
         b = round(ab * (1 - f) + 255 * f)
@@ -587,70 +607,109 @@ def _make_fade_bar_png(accent_hex: str, width: int = 480, height: int = 10) -> b
     return png
 
 
-def _make_banner_bg_png(width: int = 668, height: int = 64) -> bytes:
-    """Horizontal Deep Google Blue -> Purple -> Pink gradient banner background + 4-color Google bottom strip.
+def _make_banner_bg_png(width: int = 1336, height: int = 128) -> bytes:
+    """Refined editorial Google/Gemini banner background (high-DPI, smoothstep gradient + hairline Google 4-color bar).
 
-    Flows left-to-right (#174EA6 deep Google blue left -> #9B72CB purple mid -> #D96570 pink right)
-    with rounded corners, subtle white divider at 20% width, and crisp 4-color Google strip.
-    Pure stdlib PNG (100% deterministic across Windows & Linux CI).
+    Follows Google Gemini & Material 3 design principles:
+    - Authoritative Google Blue 700 (#0B57D0) -> Gemini Blue (#3186FF) -> Periwinkle (#749BFF) -> soft Lavender (#9B72CB)
+    - Smooth cubic interpolation (zero banding) + subtle top-right radial ambient glow
+    - Anti-aliased rounded corners (alpha-blended against #FFFFFF)
+    - Delicate 1px white divider between lesson number badge and title label
+    - Crisp hairline 4-color Google signature strip (~3.5% height) separated by a clean white breathing gap
     """
     key = ("banner_bg", width, height)
     if key in _GRAD_PNG_CACHE:
         return _GRAD_PNG_CACHE[key]
 
-    bar_h = max(round(height * 0.11), 5)
-    grad_h = height - bar_h
-    radius = round(height * 0.16)
+    bar_h = max(round(height * 0.042), 4)
+    gap_h = max(round(height * 0.018), 2)
+    grad_h = height - bar_h - gap_h
+    radius = round(height * 0.14)
     div_x = round(width * (COLUMNS_BANNER[0] / CONTENT_W))
-    div_y0, div_y1 = round(grad_h * 0.22), round(grad_h * 0.78)
+    div_y0, div_y1 = round(grad_h * 0.24), round(grad_h * 0.76)
 
-    stops = [_rgb(BLUE_DARK), _rgb(GRADIENT_GEMINI[1]), _rgb(GRADIENT_GEMINI[2])]
-    segs = len(stops) - 1
+    # Google Gemini editorial stops from design.py SSOT
+    stops = [
+        (0.00, _rgb(BANNER_GRADIENT_STOPS[0])),
+        (0.38, _rgb(BANNER_GRADIENT_STOPS[1])),
+        (0.72, _rgb(BANNER_GRADIENT_STOPS[2])),
+        (1.00, _rgb(BANNER_GRADIENT_STOPS[3])),
+    ]
     google_rgbs = [_rgb(c) for c in GOOGLE_4]
 
-    # Precompute horizontal gradient row (left blue -> mid purple -> right pink)
-    horiz_grad: list[tuple[int, int, int]] = []
-    for x in range(width):
-        t = (x / max(width - 1, 1)) * segs
-        i = min(int(t), segs - 1)
-        f = t - i
-        horiz_grad.append((
-            round(stops[i][0] * (1 - f) + stops[i + 1][0] * f),
-            round(stops[i][1] * (1 - f) + stops[i + 1][1] * f),
-            round(stops[i][2] * (1 - f) + stops[i + 1][2] * f),
-        ))
+    def sample_horiz(ratio: float) -> tuple[float, float, float]:
+        for idx in range(len(stops) - 1):
+            p0, c0 = stops[idx]
+            p1, c1 = stops[idx + 1]
+            if ratio <= p1:
+                f = _smoothstep((ratio - p0) / max(p1 - p0, 1e-6))
+                return (
+                    c0[0] * (1 - f) + c1[0] * f,
+                    c0[1] * (1 - f) + c1[1] * f,
+                    c0[2] * (1 - f) + c1[2] * f,
+                )
+        return tuple(float(v) for v in stops[-1][1])
+
+    horiz_grad = [sample_horiz(x / max(width - 1, 1)) for x in range(width)]
+
+    # Subtle ambient glow centered near upper-right (Gemini light diffusion feel)
+    gx_c, gy_c = width * 0.84, grad_h * 0.20
+    glow_rx, glow_ry = width * 0.34, grad_h * 1.15
 
     raw = bytearray()
     for y in range(height):
         raw.append(0)  # filter type None
-        for x in range(width):
-            # Rounded corner mask against #FFFFFF
-            inside = True
-            if x < radius and y < radius:
-                inside = (radius - 1 - x) ** 2 + (radius - 1 - y) ** 2 <= radius**2
-            elif x >= width - radius and y < radius:
-                inside = (x - (width - radius)) ** 2 + (radius - 1 - y) ** 2 <= radius**2
-            elif x < radius and y >= height - radius:
-                inside = (radius - 1 - x) ** 2 + (y - (height - radius)) ** 2 <= radius**2
-            elif x >= width - radius and y >= height - radius:
-                inside = (x - (width - radius)) ** 2 + (y - (height - radius)) ** 2 <= radius**2
+        in_grad = y < grad_h
+        in_gap = grad_h <= y < grad_h + gap_h
+        dy_glow = ((y - gy_c) / glow_ry) ** 2 if in_grad else 99.0
 
-            if not inside:
+        for x in range(width):
+            # Signed distance coverage for anti-aliased rounded corners (1px feather)
+            cov = 1.0
+            cx = cy = None
+            if x < radius and y < radius:
+                cx, cy = radius - 0.5, radius - 0.5
+            elif x >= width - radius and y < radius:
+                cx, cy = width - radius - 0.5, radius - 0.5
+            elif x < radius and y >= height - radius:
+                cx, cy = radius - 0.5, height - radius - 0.5
+            elif x >= width - radius and y >= height - radius:
+                cx, cy = width - radius - 0.5, height - radius - 0.5
+            if cx is not None:
+                dist = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+                cov = max(0.0, min(1.0, radius - dist + 0.5))
+
+            if cov <= 0.0:
                 raw.extend((255, 255, 255))
-            elif y < grad_h:
+                continue
+
+            if in_grad:
                 gr, gg, gb_ = horiz_grad[x]
+                # Soft luminous top-right radial glow (max ~14% white lift)
+                dx_glow = (x - gx_c) / glow_rx
+                d2 = dx_glow * dx_glow + dy_glow
+                if d2 < 1.0:
+                    glow = 0.14 * ((1.0 - d2) ** 2)
+                    gr = gr + (255.0 - gr) * glow
+                    gg = gg + (255.0 - gg) * glow
+                    gb_ = gb_ + (255.0 - gb_) * glow
+                # Subtle hairline white divider between lesson badge & title
                 if div_y0 <= y <= div_y1 and abs(x - div_x) <= 0:
-                    # Subtle translucent white divider (45% white blended over gradient)
-                    raw.extend((
-                        round(gr * 0.55 + 255 * 0.45),
-                        round(gg * 0.55 + 255 * 0.45),
-                        round(gb_ * 0.55 + 255 * 0.45),
-                    ))
-                else:
-                    raw.extend((gr, gg, gb_))
+                    gr = gr * 0.65 + 255.0 * 0.35
+                    gg = gg * 0.65 + 255.0 * 0.35
+                    gb_ = gb_ * 0.65 + 255.0 * 0.35
+                cr, cg, cb = gr, gg, gb_
+            elif in_gap:
+                cr, cg, cb = 255.0, 255.0, 255.0
             else:
                 idx = min(int(x * 4 / width), 3)
-                raw.extend(google_rgbs[idx])
+                cr, cg, cb = google_rgbs[idx]
+
+            if cov < 1.0:
+                cr = cr * cov + 255.0 * (1.0 - cov)
+                cg = cg * cov + 255.0 * (1.0 - cov)
+                cb = cb * cov + 255.0 * (1.0 - cov)
+            raw.extend((round(cr), round(cg), round(cb)))
 
     png = _encode_rgb_png(width, height, bytes(raw))
     _GRAD_PNG_CACHE[key] = png
@@ -707,6 +766,8 @@ def allowed_decorative_pngs() -> set[bytes]:
         pngs.add(_make_fade_bar_png(role["accent"]))
     for stop in GRADIENT_GEMINI:
         pngs.add(_make_fade_bar_png(stop))
+    for icon_name in list_icons():
+        pngs.add(get_icon_bytes(icon_name))
     return pngs
 
 
@@ -788,6 +849,49 @@ def box(doc, kind="pattern", width=CONTENT_W):
     return c
 
 
+def reading_box(doc, paragraphs, title: str | None = None, width: float = CONTENT_W):
+    """JLPT-style framed reading / passage-grammar box with centered bold title and crisp 4-sided border.
+
+    If ``title`` is omitted and ``paragraphs`` has >= 2 lines where the first line is a bracketed
+    header (e.g. ``【お知らせ】...``), that first line is automatically promoted to the centered bold title.
+    """
+    lines = [ln for ln in paragraphs if ln and ln.strip()]
+    if not lines and not (title and title.strip()):
+        return None
+    eff_title = title
+    body_lines = lines
+    if eff_title is None and len(lines) >= 2 and lines[0].lstrip().startswith("【"):
+        plain_first = RUBY_RE.sub(r"\1", lines[0]).strip()
+        if "】" in plain_first and len(plain_first) <= 60 and "。" not in plain_first:
+            eff_title = lines[0]
+            body_lines = lines[1:]
+
+    t = doc.add_table(rows=1, cols=1)
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table_no_borders(t)
+    set_col_widths(t, [width])
+    c = t.cell(0, 0)
+    _clear(c)
+    shade(c, "FFFFFF")
+    cell_borders(c, top=(8, GREY), bottom=(8, GREY), left=(8, GREY), right=(8, GREY))
+    cell_margins(c, 130, 130, 180, 180)
+
+    if eff_title:
+        pt = para(c, "GT_Body", eff_title, bold=True)
+        pt.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pt.paragraph_format.space_before = Pt(0)
+        pt.paragraph_format.space_after = Pt(6)
+        pt.paragraph_format.keep_with_next = True
+
+    for idx, line in enumerate(body_lines):
+        pb = para(c, "GT_Reading", line)
+        if idx == len(body_lines) - 1:
+            pb.paragraph_format.space_after = Pt(0)
+
+    gap(doc)
+    return t
+
+
 def placeholder(doc, code, desc, height_cm=4.0, width=CONTENT_W, ratio=None):
     t = doc.add_table(rows=1, cols=1)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -863,7 +967,9 @@ def lesson_banner(doc, no, title_jp, title_vn, goals):
 
     lesson_title(doc, title_jp, title_vn)
     if goals:
-        para(doc, "GT_SubHead", "Mục tiêu bài học", color=GREEN_DARK)
+        p_goal = para(doc, "GT_SubHead")
+        add_text(p_goal, "Mục tiêu bài học", color=GREEN_DARK, check=False)
+        icon_run(p_goal, "goal", height_mm=4.2, leading_space=True, trailing_space=False)
         for g in goals:
             pg = para(doc, "GT_LessonGoal")
             add_text(pg, "◆ ", size=10.5, bold=True, color=GREEN_ACCENT, check=False)
@@ -879,7 +985,7 @@ def lesson_title(doc, title_jp, title_vn, check=True):
     add_text(p, title_jp, size=fit if 0.75 * full <= fit < full else None, color=BLUE_DARK, check=check)
     if title_vn:
         add_text(p, "\n" + title_vn, size=14.5, bold=False, color=BLUE_DARK, check=check, vn_font=FONT_VN_LIGHT)
-    gradient_bar(doc, CONTENT_W, height_pt=2.8, fade_accent=GRADIENT_GEMINI[1], space_after_pt=6.0)
+    gradient_bar(doc, CONTENT_W, height_pt=2.0, fade_accent=GRADIENT_GEMINI[0], space_after_pt=6.0)
     return p
 
 
@@ -902,9 +1008,11 @@ def _p_border(p, **edges):
     _append_borders(p._p.get_or_add_pPr(), edges)
 
 
-def section(doc, num, jp, vn):
-    """Top-level GT_Section paragraph with uniform AAA role color and seamless 0px-gap L-corner fade bar."""
-    role = ROLES[SECTION_ROLE.get(str(num).strip(), "vocab")]
+def section(doc, num, jp, vn, icon: str | None = None):
+    """Top-level GT_Section paragraph with uniform AAA role color, trailing Google Gradient icon, and seamless fade bar."""
+    key = str(num).strip()
+    role = ROLES[SECTION_ROLE.get(key, "vocab")]
+    icon_name = icon if icon is not None else SECTION_ICON.get(key)
     p = para(doc, "GT_Section")
     p.paragraph_format.space_after = Pt(0)
     _p_border(p, top=(4, "FFFFFF", 0), left=(28, role["accent"], 6))
@@ -912,12 +1020,18 @@ def section(doc, num, jp, vn):
     add_text(p, jp, size=16.5, bold=True, color=role["dark"])
     if vn:
         add_text(p, "　" + vn, size=13.5, bold=False, color=role["dark"], check=False, vn_font=FONT_VN_LIGHT)
-    gradient_bar(doc, CONTENT_W, height_pt=3.0, fade_accent=role["accent"], space_after_pt=4.0)
+    if icon_name:
+        icon_run(p, icon_name, height_mm=4.4, leading_space=True, trailing_space=False)
+    gradient_bar(doc, CONTENT_W, height_pt=2.0, fade_accent=role["accent"], space_after_pt=4.0)
     return p
 
 
-def subhead(doc, text, color=BLUE_DARK):
-    return para(doc, "GT_SubHead", text, color=color)
+def subhead(doc, text, color=BLUE_DARK, icon: str | None = None):
+    p = para(doc, "GT_SubHead")
+    add_text(p, text, color=color)
+    if icon:
+        icon_run(p, icon, height_mm=3.8, leading_space=True, trailing_space=False)
+    return p
 
 
 def audio(p, code):
@@ -1100,9 +1214,11 @@ def audio_qr(doc, lesson_no, tracks):
         va = OxmlElement("w:vAlign")
         va.set(qn("w:val"), "center")
         c._tc.get_or_add_tcPr().append(va)
-    cell_borders(a, top=(6, BLUE), bottom=(6, BLUE), left=(18, BLUE))
-    cell_borders(b, top=(6, BLUE), bottom=(6, BLUE), right=(6, BLUE))
-    para(a, "GT_Note", f"♪ Audio Bài {lesson_no}: quét mã QR để mở thư mục nghe ({tracks}).", color=BLUE_DARK, bold=True, check=False)
+    cell_borders(a, top=(4, HAIRLINE), bottom=(4, HAIRLINE), left=(18, BLUE))
+    cell_borders(b, top=(4, HAIRLINE), bottom=(4, HAIRLINE), right=(4, HAIRLINE))
+    p_aud = para(a, "GT_Note")
+    add_text(p_aud, f"Audio Bài {lesson_no}: quét mã QR để mở thư mục nghe ({tracks}).", color=BLUE_DARK, bold=True, check=False)
+    icon_run(p_aud, "listen", height_mm=3.8, leading_space=True, trailing_space=False)
     para(a, "GT_Note", "Giọng mỗi nhân vật cố định cho cả bộ sách (xem trang Nhân vật).", color=GREY, check=False, vn_font=FONT_VN_LIGHT)
     shade(b, PLACEHOLDER_FILL)
     trPr = t.rows[0]._tr.get_or_add_trPr()
@@ -1154,13 +1270,116 @@ def culture_box(doc, title, paragraphs, pic_code, pic_desc):
     cell_borders(c1, top=(4, HAIRLINE), bottom=(4, HAIRLINE), right=(4, HAIRLINE))
     cell_margins(c0, 100, 100, 150, 140)
     cell_margins(c1, 100, 100, 120, 120)
-    para(c0, "GT_SubHead", title, color=AMBER_DARK)
+    p_cult = para(c0, "GT_SubHead")
+    add_text(p_cult, title, color=AMBER_DARK)
+    icon_run(p_cult, "culture", height_mm=4.0, leading_space=True, trailing_space=False)
     for text in paragraphs:
         para(c0, "GT_Note", text)
     va = OxmlElement("w:vAlign")
     va.set(qn("w:val"), "center")
     c1._tc.get_or_add_tcPr().append(va)
     para(c1, "GT_Placeholder", f"[HÌNH {pic_code}] {pic_desc} | Nền trắng. Chỉ dùng chữ tiếng Nhật.", check=False, vn_font=FONT_VN_LIGHT)
+    gap(doc)
+    return t
+
+
+def front_matter_toc(doc, toc_rows, style_note: str | None = None):
+    """Render Front Matter Page 1: Mục lục (3-column clean table) + Hộp Phong cách vẽ chung."""
+    p_toc = para(doc, "GT_LessonTitle", "目次{もくじ}")
+    add_text(p_toc, "　Mục lục", size=15.5, bold=False, color=BLUE_DARK, check=False, vn_font=FONT_VN_LIGHT)
+    gradient_bar(doc, CONTENT_W, height_pt=2.0, fade_accent=GRADIENT_GEMINI[0], space_after_pt=8.0)
+
+    grid_table(
+        doc,
+        None,
+        toc_rows,
+        COLUMNS_TOC,
+        role_key="grammar",
+    )
+
+    c_style = box(doc, "note")
+    para(c_style, "GT_SubHead", "Phong cách vẽ chung", color=RED)
+    note_body = style_note or (
+        "Toàn bộ tranh minh họa nhân vật dùng phiên bản người thật (realistic, tỉ lệ người trưởng thành — "
+        "tuyệt đối không dùng phong cách chibi); bong bóng thoại 100% tiếng Nhật có furigana trên nền trắng sạch. "
+        + SUPPORTING_CHARACTER_POLICY
+    )
+    para(c_style, "GT_Note", note_body, check=False)
+
+
+def front_matter_characters(doc, characters=MAIN_CHARACTERS):
+    """Render Front Matter Page 2: Bảng Nhân vật chính NV-01..NV-04 (chống rớt dòng ở cột giọng audio)."""
+    p_cast = para(doc, "GT_LessonTitle", "登場人物{とうじょうじんぶつ}")
+    add_text(p_cast, "　Nhân vật", size=15.5, bold=False, color=BLUE_DARK, check=False, vn_font=FONT_VN_LIGHT)
+    gradient_bar(doc, CONTENT_W, height_pt=2.0, fade_accent=GRADIENT_GEMINI[1], space_after_pt=6.0)
+    para(
+        doc,
+        "GT_Note",
+        "4 nhân vật chính dùng xuyên suốt bộ giáo trình tại Đại học IMEJI (có LoRA và ảnh chân dung người thật). "
+        "Nhân vật phụ vẫn xuất hiện linh hoạt trong bài để tránh lặp nhưng không đưa lên trang này.",
+        color=GREY,
+        check=False,
+    )
+
+    widths = COLUMNS_CHARACTERS  # 3.4 cm audio col prevents wrapping for まい / 花音 / fumifumi / Nagi
+    t = doc.add_table(rows=len(characters) + 1, cols=4)
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table_no_borders(t)
+    set_col_widths(t, widths)
+    headers = ("Hình", "Nhân vật", "Hồ sơ", "Giọng audio")
+    for j, h in enumerate(headers):
+        c = t.cell(0, j)
+        _clear(c)
+        shade(c, ROLES["grammar"]["pastel"])
+        cell_borders(c, top=(14, BLUE), bottom=(6, BLUE))
+        cell_margins(c, 70, 70, 100, 100)
+        para(c, "GT_TableHead", h, color=BLUE_DARK, check=False)
+
+    for ri, ch in enumerate(characters, start=1):
+        # Col 0: Portrait placeholder
+        c0 = t.cell(ri, 0)
+        _clear(c0)
+        shade(c0, PLACEHOLDER_FILL)
+        cell_borders(c0, bottom=(4, HAIRLINE))
+        cell_margins(c0, 80, 80, 60, 60)
+        va = OxmlElement("w:vAlign")
+        va.set(qn("w:val"), "center")
+        c0._tc.get_or_add_tcPr().append(va)
+        para(c0, "GT_Placeholder", f"[CHÂN DUNG\n{ch.id}]", check=False, vn_font=FONT_VN_LIGHT)
+
+        # Col 1: Name
+        c1 = t.cell(ri, 1)
+        _clear(c1)
+        cell_borders(c1, bottom=(4, HAIRLINE))
+        cell_margins(c1, 80, 80, 90, 90)
+        p1 = para(c1, "GT_TableText")
+        add_text(p1, ch.display_name_vn, bold=True, color=BLUE_DARK, check=False)
+        add_text(p1, f"\n{ch.name_jp}", size=10.5, check=False)
+        add_text(p1, f"\n({ch.id})", size=9.0, color=GREY, check=False, vn_font=FONT_VN_SEMIBOLD)
+
+        # Col 2: Profile
+        c2 = t.cell(ri, 2)
+        _clear(c2)
+        cell_borders(c2, bottom=(4, HAIRLINE))
+        cell_margins(c2, 80, 80, 90, 90)
+        p2 = para(c2, "GT_TableText")
+        add_text(p2, ch.role_vn, bold=True, check=False)
+        add_text(p2, f" — {ch.specialty_vn}.\n", check=False)
+        add_text(p2, f"Tính cách: {ch.personality_vn}.", color=GREY, check=False)
+
+        # Col 3: Audio voice (explicit 2-line layout so まい / 花音 never break awkwardly)
+        c3 = t.cell(ri, 3)
+        _clear(c3)
+        cell_borders(c3, bottom=(4, HAIRLINE))
+        cell_margins(c3, 80, 80, 90, 90)
+        va3 = OxmlElement("w:vAlign")
+        va3.set(qn("w:val"), "center")
+        c3._tc.get_or_add_tcPr().append(va3)
+        p3 = para(c3, "GT_TableText")
+        p3.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        add_text(p3, "AivisSpeech\n", size=9.0, color=GREY, check=False, vn_font=FONT_VN_LIGHT)
+        add_text(p3, ch.aivis_voice, size=10.5, bold=True, color=BLUE_DARK, check=False)
+
     gap(doc)
     return t
 
