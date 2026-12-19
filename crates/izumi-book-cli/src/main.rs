@@ -17,7 +17,7 @@ use izumi_book_core::publication::load_publication;
 use izumi_book_core::qc::{audit_docx, QcOptions, DEFAULT_KANJI_CEILING};
 use izumi_book_core::series::{SeriesId, SeriesProfile};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 #[derive(Parser)]
 #[command(
@@ -157,6 +157,42 @@ enum Commands {
         /// Output schema path
         #[arg(long)]
         out: PathBuf,
+    },
+    /// Publish one edition: Layout IR -> Python renderer -> Rust Strict Style v2 QC
+    Publish {
+        /// baked_book.json
+        #[arg(long)]
+        baked: PathBuf,
+        /// Target edition name from book_publication.yaml (e.g. docx_student)
+        #[arg(long)]
+        target: String,
+        /// Output .docx path
+        #[arg(long)]
+        out: PathBuf,
+        /// book_publication.yaml (default: book_publication.yaml next to the baked book)
+        #[arg(long)]
+        publication: Option<PathBuf>,
+        /// Theme pack id (default: izumi-style-v2)
+        #[arg(long, default_value = "izumi-style-v2")]
+        theme: String,
+        /// Page spec id (a4 or b5)
+        #[arg(long, default_value = "a4")]
+        page: String,
+        /// Series profile (default: izumi-jlpt-21)
+        #[arg(long, default_value = "izumi-jlpt-21")]
+        series: String,
+        /// NetaYume assets root (default: $IZUMI_BOOK_EXTERNAL_ASSETS, then <repo>/assets)
+        #[arg(long)]
+        assets_dir: Option<PathBuf>,
+        /// Fail when a cue/culture picture is missing instead of drawing a placeholder
+        #[arg(long)]
+        require_illustrations: bool,
+        /// Allow the four legacy colours for old booklets (B7-B12)
+        #[arg(long)]
+        allow_legacy: bool,
+        /// Maximum kanji cards per lesson (default 5; N3 uses 6)
+        #[arg(long, default_value_t = DEFAULT_KANJI_CEILING)]
+        kanji_ceiling: usize,
     },
 }
 
@@ -525,7 +561,191 @@ fn run(cli: Cli) -> Result<u8, Failure> {
             println!("{}", out.display());
             Ok(0)
         }
+        Commands::Publish {
+            baked,
+            target,
+            out,
+            publication,
+            theme,
+            page,
+            series,
+            assets_dir,
+            require_illustrations,
+            allow_legacy,
+            kanji_ceiling,
+        } => {
+            let profile = resolve_profile(&series)?;
+            let theme_id = ThemeId::parse(&theme).map_err(Failure::error)?;
+            let page_id = PageId::parse(&page).map_err(Failure::error)?;
+            let book = load_baked_book(&baked).map_err(Failure::from_bake)?;
+            let publication_path = publication_path_for(publication, &baked);
+            if !publication_path.exists() {
+                return Err(Failure::error(format!(
+                    "{} not found; pass --publication <book_publication.yaml> to resolve target '{target}'",
+                    publication_path.display()
+                )));
+            }
+            let (loaded, resolved) =
+                resolve_publication_target(&publication_path, &profile, &target)?;
+            let document = compile_layout_ir(&book, &resolved, &profile, theme_id, page_id)
+                .map_err(Failure::error)?;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0);
+            let scratch = std::env::temp_dir()
+                .join(format!("izumi-book-publish-{}-{stamp}", std::process::id()));
+            let result = (|| -> Result<(), Failure> {
+                std::fs::create_dir_all(&scratch).map_err(|err| {
+                    Failure::error(format!("Cannot create {}: {err}", scratch.display()))
+                })?;
+                let ir_path = scratch.join("layout_ir.v1.json");
+                let tokens_path = scratch.join("design_tokens.v2.json");
+                let ir_value = serde_json::to_value(&document)
+                    .map_err(|err| Failure::error(err.to_string()))?;
+                let ir_text = serde_json::to_string_pretty(&ir_value)
+                    .map_err(|err| Failure::error(err.to_string()))?;
+                std::fs::write(&ir_path, format!("{ir_text}\n")).map_err(|err| {
+                    Failure::error(format!("Cannot write {}: {err}", ir_path.display()))
+                })?;
+                let tokens_text = serde_json::to_string_pretty(&dump_tokens(theme_id, page_id))
+                    .map_err(|err| Failure::error(err.to_string()))?;
+                std::fs::write(&tokens_path, format!("{tokens_text}\n")).map_err(|err| {
+                    Failure::error(format!("Cannot write {}: {err}", tokens_path.display()))
+                })?;
+                let python =
+                    std::env::var("IZUMI_BOOK_PYTHON").unwrap_or_else(|_| "python".to_string());
+                let mut command = Command::new(&python);
+                command
+                    .arg("-m")
+                    .arg("izumi_book.renderer.render_ir")
+                    .arg("--ir")
+                    .arg(&ir_path)
+                    .arg("--tokens")
+                    .arg(&tokens_path)
+                    .arg("--out")
+                    .arg(&out)
+                    .arg("--title")
+                    .arg(&loaded.title)
+                    .arg("--edition")
+                    .arg(&loaded.edition);
+                if let Some(dir) = &assets_dir {
+                    command.arg("--assets-dir").arg(dir);
+                }
+                if require_illustrations {
+                    command.arg("--require-illustrations");
+                }
+                let src = Path::new("src");
+                if src.join("izumi_book").is_dir() {
+                    let mut paths: Vec<PathBuf> = vec![src.to_path_buf()];
+                    if let Some(existing) = std::env::var_os("PYTHONPATH") {
+                        paths.extend(std::env::split_paths(&existing));
+                    }
+                    if let Ok(joined) = std::env::join_paths(paths) {
+                        command.env("PYTHONPATH", joined);
+                    }
+                }
+                let output = command.output().map_err(|err| {
+                    Failure::error(format!(
+                        "Cannot run {python} -m izumi_book.renderer.render_ir: {err}"
+                    ))
+                })?;
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                if !output.status.success() {
+                    let detail = if stderr.trim().is_empty() {
+                        stdout.trim().to_string()
+                    } else {
+                        stderr.trim().to_string()
+                    };
+                    return Err(Failure::error(format!(
+                        "render_ir failed ({}): {detail}",
+                        output.status
+                    )));
+                }
+                for line in stdout.lines() {
+                    if !line.trim().is_empty() {
+                        println!("{line}");
+                    }
+                }
+                if !out.exists() {
+                    return Err(Failure::error(format!(
+                        "render_ir reported success but {} does not exist",
+                        out.display()
+                    )));
+                }
+                let builder_warnings = load_builder_warnings(&out, None).map_err(Failure::error)?;
+                let opts = QcOptions {
+                    theme: theme_id,
+                    page: page_id,
+                    allow_legacy,
+                    kanji_ceiling,
+                    require_brand: Some("IZUMI BOOK".to_string()),
+                    expect_thumb_tabs: true,
+                    builder_warnings,
+                };
+                let report = audit_docx(&out, &opts);
+                for error in &report.errors {
+                    println!("  ERROR: {error}");
+                }
+                for warning in &report.warnings {
+                    println!("  WARN : {warning}");
+                }
+                if !report.passed || !report.errors.is_empty() || !report.warnings.is_empty() {
+                    return Err(Failure::error(format!(
+                        "QC FAIL for {} ({} error(s), {} warning(s))",
+                        out.display(),
+                        report.errors.len(),
+                        report.warnings.len()
+                    )));
+                }
+                println!(
+                    "[IZUMI BOOK PUBLISH] PASS | target={target} | {}",
+                    out.display()
+                );
+                Ok(())
+            })();
+            let _ = std::fs::remove_dir_all(&scratch);
+            result.map(|()| 0)
+        }
     }
+}
+
+fn publication_path_for(publication: Option<PathBuf>, baked: &Path) -> PathBuf {
+    match publication {
+        Some(path) => path,
+        None => baked
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("book_publication.yaml"),
+    }
+}
+
+fn resolve_publication_target(
+    publication: &Path,
+    profile: &SeriesProfile,
+    target: &str,
+) -> Result<
+    (
+        izumi_book_core::publication::Publication,
+        izumi_book_core::publication::Target,
+    ),
+    Failure,
+> {
+    let loaded =
+        load_publication(publication, profile).map_err(|err| Failure::error(err.message))?;
+    let resolved = loaded.targets.get(target).cloned().ok_or_else(|| {
+        let names: Vec<&str> = loaded.targets.keys().map(String::as_str).collect();
+        let available = if names.is_empty() {
+            "none".to_string()
+        } else {
+            names.join(", ")
+        };
+        Failure::error(format!(
+            "unknown target '{target}' (available: {available})"
+        ))
+    })?;
+    Ok((loaded, resolved))
 }
 
 fn load_builder_warnings(docx_path: &Path, explicit: Option<&Path>) -> Result<Vec<String>, String> {
