@@ -1,7 +1,7 @@
 # QUY TRÌNH NÂNG CẤP GIÁO TRÌNH CŨ → MỚI — MODERNIZATION & RE-QC PLAYBOOK
 
 Sổ tay áp dụng cho việc chuyển nội dung giáo trình cũ (DOCX/script cũ, bản nháp) sang giáo trình mới **chất lượng cao hơn, giao diện đẹp hơn**, và để QC lại sau nâng cấp.
-Tài liệu này bổ trợ, không thay thế: [`STYLE_GUIDE.md`](./STYLE_GUIDE.md) (trình bày), [`WORKFLOW_AND_QC.md`](./WORKFLOW_AND_QC.md) (5 checkpoint + 3 pass QA), [`QC_GUIDE_FOR_AI.md`](./QC_GUIDE_FOR_AI.md) (6 bộ kiểm + bảng tra lỗi), [`VERSIONING_AND_ERRATA.md`](./VERSIONING_AND_ERRATA.md) (phiên bản + đính chính), [`PUBLISHING_ARCHITECTURE.md`](./PUBLISHING_ARCHITECTURE.md) (pipeline dàn trang).
+Tài liệu này bổ trợ, không thay thế: [`STYLE_GUIDE.md`](./STYLE_GUIDE.md) (trình bày), [`WORKFLOW_AND_QC.md`](./WORKFLOW_AND_QC.md) (5 checkpoint + 3 pass QA), [`QC_GUIDE_FOR_AI.md`](./QC_GUIDE_FOR_AI.md) (6 bộ kiểm + bảng tra lỗi), [`VERSIONING_AND_ERRATA.md`](./VERSIONING_AND_ERRATA.md) (phiên bản + đính chính), [`PUBLISHING_ARCHITECTURE.md`](./PUBLISHING_ARCHITECTURE.md) (pipeline dàn trang), [`MULTI_SOURCE_CURRICULUM_PLAN.md`](./MULTI_SOURCE_CURRICULUM_PLAN.md) (nguồn nhiều sách & phân bổ cấp 1–6/7–12/13–21).
 
 ## 1. Nguồn tham khảo đã đọc & bài học rút ra
 

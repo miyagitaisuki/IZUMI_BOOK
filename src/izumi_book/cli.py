@@ -171,7 +171,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
         dist_files = [p for p in ddir.glob("*") if p.is_file()] if ddir.exists() else []
         py_s = f"{len(py_files)} py" if py_files else "-"
         dist_s = f"{len(dist_files)} file(s)" if dist_files else "-"
-        level = "N5" if i <= 5 else ("N4" if i <= 12 else "N3")
+        level = "N5" if i <= 6 else ("N4" if i <= 12 else "N3")
         print(f"B{i:02d} ({level}) | {py_s:12s} | {dist_s:11s} | {'ready' if py_files or dist_files else 'planned'}")
     return 0
 

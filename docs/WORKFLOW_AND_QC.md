@@ -108,3 +108,4 @@ git status --short
 
 Sổ tay thao tác cho AI (6 bộ kiểm, lệnh thật, bảng tra lỗi QC, điều kiện PASS đủ): [`QC_GUIDE_FOR_AI.md`](./QC_GUIDE_FOR_AI.md).
 Quy trình nâng cấp giáo trình cũ → mới (3 mức L1–L3, 8 chặng có entry/exit, thang severity, sổ issue local, scorecard, 10 failure mode, nguồn tham khảo): [`CONTENT_MODERNIZATION_PLAYBOOK.md`](./CONTENT_MODERNIZATION_PLAYBOOK.md).
+Kế hoạch 21 cuốn từ nhiều nguồn tham khảo (R0–R5, crosswalk 2 người, 4 mode chuyển đổi, gate từng bước): [`MULTI_SOURCE_CURRICULUM_PLAN.md`](./MULTI_SOURCE_CURRICULUM_PLAN.md).
