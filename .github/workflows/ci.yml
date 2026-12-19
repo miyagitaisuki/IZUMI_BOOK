@@ -135,3 +135,17 @@ jobs:
           assert py['warnings'] == [] and rs['warnings'] == [], f'WARNINGS: py={py[\"warnings\"]}, rs={rs[\"warnings\"]}'
           print('[PARITY PASS] Python QC and Rust QC both returned passed=True, 0 errors, 0 warnings.')
           "
+      - name: Rust publish smoke (Layout IR -> Python renderer -> Rust Strict Style v2 QC)
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          cargo run --locked -p izumi-book-cli -- bake examples/sample_publication/lesson_01.json examples/sample_publication/lesson_02.json --registry "$TMP/registry.json" --new-registry --out-dir "$TMP/baked"
+          cargo run --locked -p izumi-book-cli -- publish --baked "$TMP/baked/baked_book.json" --publication examples/sample_publication/book_publication.yaml --target docx_student --out "$TMP/published/student.docx"
+          cargo run --locked -p izumi-book-cli -- qc "$TMP/published/student.docx" --json > "$TMP/qc.json"
+          python -c "
+          import json
+          r = json.load(open('$TMP/qc.json', encoding='utf-8'))
+          assert r['passed'] is True, r
+          assert r['errors'] == [] and r['warnings'] == [], r
+          print('[PUBLISH PASS] layout IR -> render_ir -> Rust Strict Style v2 QC: passed, 0 error, 0 warning')
+          "
