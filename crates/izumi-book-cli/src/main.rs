@@ -1,4 +1,5 @@
 //! `izumi-book-rs`: CLI for the IZUMI BOOK Rust core (design tokens + OOXML QC gate).
+#![forbid(unsafe_code)]
 
 use clap::{Parser, Subcommand};
 use izumi_book_core::design::{dump_tokens, tokens_sha256, PageId, ThemeId};
