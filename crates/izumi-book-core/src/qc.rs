@@ -29,6 +29,11 @@ pub const BANNED_LINGUISTIC_TERMS: [&str; 8] = [
     "話し手",
 ];
 
+/// Internal editorial notes that must never reach a student-facing DOCX.
+pub const INTERNAL_NOTE_MARKERS: [&str; 2] = ["Cần giáo viên Nhật", "Cần bản ngữ duyệt"];
+/// Raw HTML tags that belong to markup, never to the printed lesson text.
+pub const RAW_HTML_TAGS: [&str; 4] = ["<b>", "</b>", "<i>", "</i>"];
+
 const UNPARSED_RUBY_PATTERN: &str = r"(?<![ぁ-ヿ一-龯々〆ヶ])[ぁ-ヿ一-龯々〆ヶ]+\{[^}\s]*\}?|[^\s{}（(／/、・:：]\{[^{}]*[ぁ-ゖァ-ヺ][^{}]*\}|[ぁ-ヿ一-龯々〆ヶ\d]\s+\{[^{}・]*[ぁ-ゖァ-ヺ][^{}・]*\}|(?<![A-Za-z])[A-Z0-9Ａ-Ｚ０-９％℃]+\s+\{[^{}]*[ぁ-ゖァ-ヺ][^{}]*\}|[^\s{}（(／/、・:：]\s?｛[^｛｝・]*[ぁ-ゖァ-ヺ][^｛｝・]*｝";
 
 const BRACKET_SPEAKER_PATTERN: &str = r"【[^】]{1,20}】";
@@ -93,6 +98,7 @@ pub struct QcStats {
     pub style_violations: usize,
     pub geometry_violations: usize,
     pub kinsoku_explicit: usize,
+    pub hygiene_violations: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -281,6 +287,55 @@ pub fn find_raw_ruby(text: &str) -> Result<Vec<String>, String> {
         out.push(matched.as_str().to_string());
     }
     Ok(out)
+}
+
+/// Editorial-hygiene scan over the *visible* DOCX text (never raw XML: valid OOXML
+/// itself contains `<w:ruby>` elements and `<w:cantSplit/>` row properties).
+///
+/// Fails on leaks found by pedagogy/contact-sheet review: literal `\n` escapes,
+/// raw HTML tags, printed XML/technical tokens, internal review notes and the old
+/// `Sakura` school name (legitimate cherry-blossom mentions stay allowed).
+pub fn find_hygiene_violations(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if text.contains("\\n") {
+        out.push("Hygiene: literal \\n escape printed in document text".to_string());
+    }
+    let lower = text.to_lowercase();
+    for tag in RAW_HTML_TAGS {
+        if lower.contains(tag) {
+            out.push(format!(
+                "Hygiene: raw HTML tag {tag:?} leaked into document text"
+            ));
+        }
+    }
+    if lower.contains("<w:ruby>") {
+        out.push("Hygiene: XML/technical leak \"<w:ruby>\" in document text".to_string());
+    }
+    if text.contains("cantSplit") {
+        out.push("Hygiene: XML/technical leak \"cantSplit\" in document text".to_string());
+    }
+    for marker in INTERNAL_NOTE_MARKERS {
+        if text.contains(marker) {
+            out.push(format!("Hygiene: internal editorial note leaked: {marker}"));
+        }
+    }
+    let sakura_bad = lower.match_indices("sakura").any(|(idx, _)| {
+        let prefix: String = lower[..idx]
+            .chars()
+            .rev()
+            .take(24)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        let flower_context =
+            prefix.contains("hoa") || prefix.contains("anh đào") || prefix.contains("anh dao");
+        !flower_context
+    });
+    if sakura_bad {
+        out.push("Hygiene: old school name \"Sakura\" leaked into document text".to_string());
+    }
+    out
 }
 
 /// Raw ruby in the body, headers, footers and notes of a DOCX (mirrors qc.py).
@@ -853,6 +908,9 @@ pub fn audit_docx(path: &Path, opts: &QcOptions) -> AuditReport {
             errors.push(format!("Banned linguistic meta-term found: {term}"));
         }
     }
+    let hygiene = find_hygiene_violations(&full_text);
+    stats.hygiene_violations = hygiene.len();
+    errors.extend(hygiene);
 
     let mut zero_mar_cells = 0usize;
     for tc in doc_root.descendants().filter(|n| is_w(*n, "tc")) {

@@ -5,7 +5,7 @@ A codified block list is *content*. This module recognises which component each 
 helpers a hand-written booklet uses, instead of drawing every table as a generic grid.
 
 Block format v2 (v1 files, without the optional keys, still build):
-  {"type": "p", "style", "text", "runs"?: [[text, {"b","i","color"}], ...], "keep"?: stay with next}
+  {"type": "p", "style", "text", "runs"?: [[text, {"b","i","color"}], ...], "keep"?: stay with next, "page_break_before"?: true}
   {"type": "img", "src", "w_cm", "alt"}
   {"type": "table", "widths_cm"?, "rows": [[{"fill", "span", "paras": [...]}, ...]]}
 """
@@ -799,7 +799,7 @@ def compose_blocks(
                 else:
                     new_page = started
             p = render_paragraph(doc, blk, lesson_title=is_title and after_banner)
-            if new_page:
+            if new_page or blk.get("page_break_before"):
                 p.paragraph_format.page_break_before = True
             if is_title:
                 after_banner = False
