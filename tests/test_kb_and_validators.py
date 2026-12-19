@@ -344,3 +344,30 @@ def test_curriculum_map_validator_and_workbook_crosswalk(tmp_path: Path) -> None
 
     with pytest.raises(SystemExit):
         validate_curriculum_map.main(["--allocation", str(alloc_path), "--workbook-json", str(wb_json)])
+
+
+def test_build_kb_applies_vi_overrides(tmp_path: Path) -> None:
+    kb_root = tmp_path / "kb"
+    out_dir = tmp_path / "out"
+    _write_synthetic_sources(kb_root)
+    (kb_root / "vi_overrides.json").write_text(
+        json.dumps(
+            {"kanji": {"日": "ngày, mặt trời (đã duyệt)", "本": "sách, gốc (đã duyệt)"}},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    payload = build_kb.build_kb(kb_root, out_dir)
+    by_char = {k["character"]: k for k in payload["kanji"]}
+    assert by_char["日"]["vi_status"] == "reviewed"
+    assert by_char["日"]["meaning_vi"] == "ngày, mặt trời (đã duyệt)"
+    assert by_char["本"]["vi_status"] == "reviewed"
+    assert by_char["本"]["meaning_vi"] == "sách, gốc (đã duyệt)"
+
+    errors, warnings = validate_source_map.validate_source_map(
+        out_dir / "kb_v1.json", out_dir / "n5_demo_allocation.csv"
+    )
+    assert errors == []
+    assert warnings == []
+
