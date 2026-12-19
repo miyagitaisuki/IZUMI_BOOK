@@ -853,3 +853,11 @@ def test_cli_prior_books_and_print_spec(tmp_path, capsys):
                     ["export-contract", str(tmp_path / "x.json"), "--out-dir", str(tmp_path / "e")], ["qc", str(tmp_path / "x.docx")]):
         assert main(command) == 1
         assert capsys.readouterr().err.startswith("ERROR")
+
+
+def test_cli_status_uses_curriculum_ranges(tmp_path, capsys):
+    for n in (6, 7, 12, 13, 21):
+        (tmp_path / "booklets" / f"b{n:02d}").mkdir(parents=True)
+    assert main(["status", "--root", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "B06 (N5)" in out and "B07 (N4)" in out and "B12 (N4)" in out and "B13 (N3)" in out and "B21 (N3)" in out

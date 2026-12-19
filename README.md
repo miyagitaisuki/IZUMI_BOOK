@@ -16,6 +16,7 @@
   - [WORKFLOW_AND_QC.md](docs/WORKFLOW_AND_QC.md) — Quy trình biên soạn 5 checkpoint & kiểm định tự động.
   - [QC_GUIDE_FOR_AI.md](docs/QC_GUIDE_FOR_AI.md) — Sổ tay QC cho AI: 6 bộ kiểm, lệnh thật, bảng tra lỗi & điều kiện PASS.
   - [CONTENT_MODERNIZATION_PLAYBOOK.md](docs/CONTENT_MODERNIZATION_PLAYBOOK.md) — Quy trình nâng cấp giáo trình cũ → mới: 3 mức L1–L3, 8 chặng, thang severity, scorecard & nguồn tham khảo.
+  - [MULTI_SOURCE_CURRICULUM_PLAN.md](docs/MULTI_SOURCE_CURRICULUM_PLAN.md) — Kế hoạch 21 cuốn từ nhiều nguồn: chốt 1–6 N5 / 7–12 N4 / 13–21 N3, quy trình R0–R5, 4 mode chuyển đổi & tích hợp test.
   - [ECOSYSTEM_INTEGRATION.md](docs/ECOSYSTEM_INTEGRATION.md) — Tích hợp `IZUMI_STUDIO_RUST`, `textts` (AivisSpeech) và `demix`/`QBank`.
 - `examples/sample_lesson/` — Bài mẫu Public sạch (0 cảnh báo, không chứa nội dung bản quyền).
 - `tests/` & `scripts/check_public_guardrails.py` — Bộ kiểm thử tự động & rào chắn chống rò rỉ file nặng/bản quyền.

@@ -2,6 +2,8 @@
 
 Bộ giáo trình **IZUMI BOOK** gồm **21 cuốn** (168 bài học, 780 chữ Hán độc lập), chia thành 3 giai đoạn nối tiếp:
 
+**Chốt của thầy (2026-12-19):** ranh giới cấp độ là **Cuốn 1–6 = N5, Cuốn 7–12 = N4, Cuốn 13–21 = N3** (thay bản cũ 1–5 / 6–12). Kế hoạch tái phân bổ, nguồn tham khảo & 4 chế độ chuyển đổi: [`MULTI_SOURCE_CURRICULUM_PLAN.md`](./MULTI_SOURCE_CURRICULUM_PLAN.md).
+
 ```mermaid
 xychart-beta
     title "TIẾN TRÌNH TÍCH LŨY CHỮ HÁN TOÀN KHÓA 21 CUỐN (780 CHỮ HÁN ĐỘC LẬP)"
@@ -10,20 +12,23 @@ xychart-beta
     bar [0, 20, 60, 100, 140, 180, 220, 260, 300, 340, 380, 420, 460, 500, 540, 580, 620, 660, 700, 740, 780]
 ```
 
+> Biểu đồ giữ mốc tích lũy hiện hành; phân bổ chữ Hán giữa các cuốn trong từng cấp sẽ chốt lại sau crosswalk nguồn ([`MULTI_SOURCE_CURRICULUM_PLAN.md`](./MULTI_SOURCE_CURRICULUM_PLAN.md) §5.3).
+
 ## Phân bổ 3 Giai đoạn
 
 | Giai đoạn | Cấp độ | Quy mô | Kanji mới | Tích lũy |
 | :--- | :---: | :--- | :---: | :---: |
-| **Giai đoạn 1** | **JLPT N5** | Cuốn 1 – Cuốn 5 (40 bài) | 110 N5 + 30 N4 | **140** |
-| **Giai đoạn 2** | **JLPT N4** | Cuốn 6 – Cuốn 12 (56 bài) | +280 N4 | **420** |
+| **Giai đoạn 1** | **JLPT N5** | Cuốn 1 – Cuốn 6 (48 bài) | tái phân bổ (đang rà) | **180** (mốc C6 hiện hành) |
+| **Giai đoạn 2** | **JLPT N4** | Cuốn 7 – Cuốn 12 (48 bài) | +240 | **420** |
 | **Giai đoạn 3** | **JLPT N3** | Cuốn 13 – Cuốn 21 (72 bài) | +360 N3 | **780** |
 
 ## Ma trận Trạng thái Hiện tại (Local Workspace)
 
 | Nhóm cuốn | Trạng thái Mã nguồn (`.py`) | Trạng thái Xuất bản (`dist/`) | Trạng thái Audio / Tranh / QBank | Kế hoạch hành động |
 | :--- | :--- | :--- | :--- | :--- |
-| **Cuốn 1 (N5)** | Có `build_B1.py` (cần đồng bộ `syllabus`) | Có PDF hoàn chỉnh | Có 118 ảnh tại `D:\AI\izumi-textbook\IMEJI100_v1` | Wave 1: Đồng bộ code + Audio AivisSpeech + QBank |
-| **Cuốn 2–5 (N5)** | Thiếu `.py` (mới có DOCX/PDF) | Có DOCX/PDF | Có 1 phần ảnh B02–B04 + 1 MP3 mẫu B03 | Wave 1: Số hóa `.py` + QC 0 warning + Audio + QBank |
-| **Cuốn 6–8 (N4)** | Thiếu `.py` (mới có DOCX) | Có DOCX | Chưa có | Wave 2: Số hóa `.py` + QC + Audio + Tranh + QBank |
-| **Cuốn 9–12 (N4)** | Có `.py` (B09–B12) | Có DOCX | Chưa có | Wave 2: Sửa lỗi format parity & `IZUMI BOOK` rebrand |
-| **Cuốn 13–21 (N3)** | Chưa có (`n3_builder.py` ở Wave 3) | Chưa có | Chưa có (mới có 1/6 nguồn N3) | Wave 3: Bổ sung nguồn + `n3_builder.py` + biên soạn |
+| **Cuốn 1 (N5)** | `build_B1.py` + `syllabus_b01.py` (legacy) | Có DOCX/PDF | Có 118 ảnh `IMEJI100_v1` (local) | Pha A: đưa về chuẩn compose + audit 5 lăng kính + Audio/QBank |
+| **Cuốn 2–5 (N5)** | Có `bookletN_data.json` + `build_bookletN.py` (codify) | Có DOCX/PDF | Có 1 phần ảnh B02–B04 + 1 MP3 mẫu B03 | Pha A (Mode A): audit 5 lăng kính + đối chiếu nguồn N5 + QC 0/0 + Audio/QBank |
+| **Cuốn 6 (N5 — chốt 2026-12-19)** | Có `booklet6_data.json` + `build_booklet6.py` (codify) | Có DOCX/PDF | Chưa có | Pha A: tái phân bổ phần N4 → 7–12, bù phần N5 còn thiếu, QC 0/0 |
+| **Cuốn 7–8 (N4)** | Thiếu `.py` (chỉ có DOCX trong `dist/`) | Có DOCX | Chưa có | Pha B (Mode B): codify từ DOCX + đối chiếu nguồn N4 |
+| **Cuốn 9–12 (N4)** | Có script cũ (B09–B12) | Có DOCX | Chưa có | Pha B (Mode C): refactor sang `compose_booklet` + sửa tồn đọng |
+| **Cuốn 13–21 (N3)** | Chưa có (`n3_builder` ở Pha C) | Chưa có | Chưa có (mới 1/6 nguồn N3) | Pha C (Mode D): bổ sung nguồn + crosswalk + viết mới 9 mục N3 |
