@@ -493,3 +493,56 @@ def test_publish_end_to_end_docx_targets(tmp_path, rust_cli):
         code, report = _rs_qc_json(rust_cli, out)
         assert code == 0 and report["passed"] is True, report
         assert report["errors"] == [] and report["warnings"] == [], report
+
+
+def test_publish_data_targets_match_python_qbank_and_audio(tmp_path, rust_cli):
+    """`publish --target qbank|audio` must write the same JSON manifests as the Python publisher."""
+    baked = tmp_path / "baked"
+    run_rust(
+        rust_cli,
+        "bake",
+        str(SAMPLE / "lesson_01.json"),
+        str(SAMPLE / "lesson_02.json"),
+        "--registry",
+        str(tmp_path / "registry.json"),
+        "--new-registry",
+        "--out-dir",
+        str(baked),
+    )
+    out_py = tmp_path / "py"
+    assert cli_main([
+        "publish",
+        str(SAMPLE / "book_publication.yaml"),
+        "--baked-book",
+        str(baked / "baked_book.json"),
+        "--out-dir",
+        str(out_py),
+        "--target",
+        "qbank",
+        "--target",
+        "audio",
+    ]) == 0
+    for target in ("qbank", "audio"):
+        out_rs = tmp_path / "rs" / target
+        run_rust(
+            rust_cli,
+            "publish",
+            "--baked",
+            str(baked / "baked_book.json"),
+            "--publication",
+            str(SAMPLE / "book_publication.yaml"),
+            "--target",
+            target,
+            "--out",
+            str(out_rs),
+        )
+        py_files = sorted(
+            p.relative_to(out_py / target) for p in (out_py / target).rglob("*") if p.is_file()
+        )
+        rs_files = sorted(p.relative_to(out_rs) for p in out_rs.rglob("*") if p.is_file())
+        assert py_files, f"{target} produced no manifest"
+        assert rs_files == py_files, f"{target}: {rs_files} != {py_files}"
+        for rel in py_files:
+            rs_file = out_rs / rel
+            assert same_text(out_py / target / rel, rs_file), f"{target}/{rel} differs"
+            assert not rs_file.read_bytes().startswith(b"PK"), f"{target}/{rel} is a DOCX/ZIP"

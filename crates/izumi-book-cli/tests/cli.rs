@@ -86,3 +86,89 @@ fn qc_invalid_theme_or_page_is_a_usage_error() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Unknown page spec"), "stderr: {stderr}");
 }
+
+#[test]
+fn publish_qbank_and_audio_export_json_manifests_not_docx() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..");
+    let sample = root.join("examples").join("sample_publication");
+    let work = std::env::temp_dir().join(format!("izumi_publish_data_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).expect("work dir");
+
+    let baked = work.join("baked");
+    let output = bin()
+        .arg("bake")
+        .arg(sample.join("lesson_01.json"))
+        .arg(sample.join("lesson_02.json"))
+        .arg("--registry")
+        .arg(work.join("registry.json"))
+        .arg("--new-registry")
+        .arg("--out-dir")
+        .arg(&baked)
+        .output()
+        .expect("run bake");
+    assert!(
+        output.status.success(),
+        "bake stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let targets: [(&str, &[&str]); 2] = [
+        (
+            "qbank",
+            &["qbank_chapter_scope.json", "qbank_questions.json"],
+        ),
+        ("audio", &["studio_manifest.json"]),
+    ];
+    for (target, expected) in targets {
+        let out_dir = work.join(target);
+        let output = bin()
+            .arg("publish")
+            .arg("--baked")
+            .arg(baked.join("baked_book.json"))
+            .arg("--publication")
+            .arg(sample.join("book_publication.yaml"))
+            .arg("--target")
+            .arg(target)
+            .arg("--out")
+            .arg(&out_dir)
+            .output()
+            .expect("run publish");
+        assert!(
+            output.status.success(),
+            "{target} stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("[IZUMI BOOK PUBLISH] PASS"),
+            "stdout: {stdout}"
+        );
+        for stable_id in ["B01_L01", "B01_L02"] {
+            for name in expected {
+                let file = out_dir.join(stable_id).join(name);
+                let bytes = std::fs::read(&file)
+                    .unwrap_or_else(|err| panic!("missing {}: {err}", file.display()));
+                assert!(
+                    !bytes.starts_with(b"PK"),
+                    "{} must be a JSON manifest, not a DOCX/ZIP",
+                    file.display()
+                );
+                let value: serde_json::Value =
+                    serde_json::from_slice(&bytes).expect("manifest must be valid JSON");
+                assert!(
+                    value.is_object(),
+                    "{} must be a JSON object",
+                    file.display()
+                );
+            }
+            assert!(
+                !out_dir.join(stable_id).join("build_warnings.json").exists(),
+                "{target} must not render a DOCX"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}
