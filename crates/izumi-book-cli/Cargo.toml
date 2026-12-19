@@ -1,0 +1,15 @@
+[package]
+name = "izumi-book-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "izumi-book-rs: CLI for IZUMI BOOK Rust core"
+
+[[bin]]
+name = "izumi-book-rs"
+path = "src/main.rs"
+
+[dependencies]
+izumi-book-core = { path = "../izumi-book-core", version = "0.1.0" }
+clap.workspace = true
+serde_json.workspace = true

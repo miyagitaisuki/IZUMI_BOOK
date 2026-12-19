@@ -1,0 +1,24 @@
+# Cargo Deny policy for IZUMI_BOOK Rust Core (License Boundary & Supply-Chain Hygiene)
+# Blocks GPL/AGPL crates from entering crates/izumi-book-core and crates/izumi-book-cli.
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

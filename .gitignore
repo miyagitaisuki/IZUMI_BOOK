@@ -36,6 +36,7 @@ tmp/
 scratch/
 *.tmp
 *.bak
+/target/
 
 # Secrets & OS
 .env

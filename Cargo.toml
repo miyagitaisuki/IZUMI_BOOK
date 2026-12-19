@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/izumi-book-core",
+    "crates/izumi-book-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
+fancy-regex = "0.14"
+sha2 = "0.10"
+clap = { version = "4", features = ["derive"] }
