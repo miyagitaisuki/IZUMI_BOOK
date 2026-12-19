@@ -308,15 +308,37 @@ def _safe_int(val: Any, default: int) -> int:
         return default
 
 
+def _load_vi_overrides(path: Path | None) -> dict[str, dict[str, str]]:
+    if path is None or not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise TypeError(f"Invalid vi_overrides schema in {path}")
+    out: dict[str, dict[str, str]] = {}
+    for kind in ("kanji", "vocab", "grammar"):
+        bucket = raw.get(kind, {})
+        if isinstance(bucket, dict):
+            out[kind] = {
+                str(k).strip(): str(v).strip()
+                for k, v in bucket.items()
+                if str(k).strip() and str(v).strip()
+            }
+    return out
+
+
 def build_kb(
     kb_root: Path,
     out_dir: Path,
     registry_path: Path | None = None,
     allow_empty: bool = False,
+    vi_overrides_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run K0-K5 (extract, registry IDs, dedupe, conflict report, N5 demo allocation)."""
     oj_kanji, oj_vocab, oj_grammar = _load_openjlpt_raw(kb_root)
     orm_kanji = _load_ormejp_kanji(kb_root)
+    overrides_file = vi_overrides_path if vi_overrides_path is not None else (kb_root / "vi_overrides.json")
+    vi_overrides = _load_vi_overrides(overrides_file)
+    kanji_vi_overrides = vi_overrides.get("kanji", {})
 
     if not allow_empty and not (oj_kanji or oj_vocab or oj_grammar or orm_kanji):
         raise ValueError(f"No KB source records found under {kb_root}")
@@ -385,6 +407,10 @@ def build_kb(
                 }
             )
 
+        vi_override = kanji_vi_overrides.get(kb_id) or kanji_vi_overrides.get(key)
+        meaning_vi = vi_override if vi_override else (vi_row["meaning_vi"] if vi_row else "")
+        vi_status = "reviewed" if vi_override else (vi_row["vi_status"] if vi_row else "missing")
+
         rec = {
             "kb_id": kb_id,
             "key": key,
@@ -394,8 +420,8 @@ def build_kb(
             "onyomi": primary["onyomi"],
             "kunyomi": primary["kunyomi"],
             "gloss_en": primary["gloss_en"],
-            "meaning_vi": vi_row["meaning_vi"] if vi_row else "",
-            "vi_status": vi_row["vi_status"] if vi_row else "missing",
+            "meaning_vi": meaning_vi,
+            "vi_status": vi_status,
             "strokes": primary.get("strokes"),
             "grade": primary.get("grade"),
             "freq": primary.get("freq"),
@@ -792,9 +818,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--kb-root", type=Path, default=Path("sources/_kb"), help="Input KB source folder")
     parser.add_argument("--out-dir", type=Path, default=Path("sources/_kb/out"), help="Output folder (gitignored)")
     parser.add_argument("--registry", type=Path, default=None, help="Persistent kb_registry.json path")
+    parser.add_argument(
+        "--vi-overrides",
+        type=Path,
+        default=None,
+        help="Optional reviewed Vietnamese gloss overrides JSON (default: <kb-root>/vi_overrides.json)",
+    )
     args = parser.parse_args(argv)
 
-    payload = build_kb(args.kb_root, args.out_dir, args.registry)
+    payload = build_kb(args.kb_root, args.out_dir, args.registry, vi_overrides_path=args.vi_overrides)
     can = payload["counts"]["canonical"]
     print(
         f"[KB v1 OK] kanji={can['kanji']} vocab={can['vocab']} grammar={can['grammar']} "
