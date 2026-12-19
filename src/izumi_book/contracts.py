@@ -7,7 +7,7 @@ from typing import Any
 
 import jsonschema
 
-from .config import ALLOWED_AUDIO_ENGINE
+from .config import ALLOWED_AUDIO_ENGINE, STUDIO_HOSTS
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "lesson_contract.v1.schema.json"
 
@@ -44,7 +44,7 @@ def export_studio_manifest(contract: dict[str, Any], out_path: str | Path) -> Pa
         "title_jp": contract["title_jp"],
         "title_vn": contract["title_vn"],
         "audio_engine": ALLOWED_AUDIO_ENGINE,
-        "studio_hosts": ["Izumi", "Hana", "Fumi"],
+        "studio_hosts": list(STUDIO_HOSTS),
         "art_direction": "Lemo-Opuscar",
         # Optional in the contract since 2026-12, still always present for the consumer.
         "tracks": [{**t, "title": t.get("title", "")} for t in contract["audio_manifest"]["tracks"]],

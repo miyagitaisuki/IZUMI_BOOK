@@ -9,6 +9,7 @@ from sample_lesson_data import LESSON_CONTRACT, SAMPLE_SYLLABUS
 
 from izumi_book import builder as gb
 from izumi_book import kanji as gk
+from izumi_book.config import MAIN_CHARACTERS, SUPPORTING_CHARACTER_POLICY
 from izumi_book.contracts import (
     export_lesson_contract,
     export_qbank_chapter_scope,
@@ -22,7 +23,7 @@ def build_sample(out_docx: Path, contracts_dir: Path | None = None) -> tuple[Pat
     gb.set_book_title("IZUMI BOOK · Giáo trình Tiếng Nhật Hiện đại")
     doc = gb.setup_document()
 
-    # Front matter: Mục lục + Nhân vật
+    # Front matter: Mục lục + Nhân vật (4 nhân vật chính Đại học IMEJI)
     gb.start_section(doc, "Mục lục · Nhân vật", first=True)
     gb.set_lesson(1, SAMPLE_SYLLABUS, fade=False)
     p_toc = gb.para(doc, "GT_LessonTitle", "目次{もくじ}")
@@ -35,6 +36,32 @@ def build_sample(out_docx: Path, contracts_dir: Path | None = None) -> tuple[Pat
             ["付録{ふろく}", "ふろく", "Phụ lục cuối sách"],
         ],
         [2.2, 6.5, 8.0],
+    )
+
+    p_cast = gb.para(doc, "GT_SubHead", "登場人物{とうじょうじんぶつ}　Nhân vật chính — Đại học IMEJI")
+    _ = p_cast
+    cast_rows = [
+        [
+            f"[Chân dung người thật · {c.id}]",
+            f"{c.display_name_vn} ({c.speaker_jp})",
+            f"{c.role_vn} · {c.specialty_vn}",
+            c.personality_vn,
+        ]
+        for c in MAIN_CHARACTERS
+    ]
+    gb.grid_table(
+        doc,
+        ["Chân dung", "Nhân vật", "Vai trò · Chuyên môn", "Tính cách"],
+        cast_rows,
+        [3.1, 3.0, 5.8, 4.8],
+    )
+    c_style = gb.box(doc, "note")
+    gb.para(
+        c_style,
+        "GT_Note",
+        "Phong cách vẽ chung: Toàn bộ tranh minh họa nhân vật dùng phiên bản người thật (realistic, không dùng chibi); "
+        f"bong bóng thoại 100% tiếng Nhật có furigana. {SUPPORTING_CHARACTER_POLICY}",
+        check=False,
     )
     gb.page_break(doc)
 
@@ -84,8 +111,8 @@ def build_sample(out_docx: Path, contracts_dir: Path | None = None) -> tuple[Pat
     gb.para(doc, "GT_Note", "Mỗi bài tập có nhãn bậc: ① Cơ bản → ② Vận dụng → ③ Giao tiếp.", color=gb.GREY, check=False)
     p_ex = gb.para(doc, "GT_Instruction", "A. Luyện nói theo mẫu", check=False)
     gb.level_tag(p_ex, 1)
-    gb.para(doc, "GT_Example", "例{れい}）ミン ／ 学生{がくせい} → ミンさんは学生{がくせい}です。", color=gb.BLUE)
-    gb.para(doc, "GT_Exercise", "(1)\tゆい ／ 日本{にほん}の人{ひと} → ＿＿＿＿＿＿＿＿＿＿＿＿")
+    gb.para(doc, "GT_Example", "例{れい}）はな ／ 学生{がくせい} → はなさんは学生{がくせい}です。", color=gb.BLUE)
+    gb.para(doc, "GT_Exercise", "(1)\tふみ ／ 三年生{さんねんせい} → ＿＿＿＿＿＿＿＿＿＿＿＿")
 
     # 6. Đọc - Viết (I, II, III)
     gb.section(doc, "6", "よみかき", "Đọc – Viết")
@@ -110,7 +137,7 @@ def build_sample(out_docx: Path, contracts_dir: Path | None = None) -> tuple[Pat
     # 7. Luyện tập tổng hợp
     gb.section(doc, "7", "まとめのれんしゅう", "Luyện tập tổng hợp")
     gb.para(doc, "GT_Instruction", "A. Phỏng vấn bạn học trong lớp.", check=False)
-    gb.grid_table(doc, ["Tên", "Quốc tịch", "Trường"], [["", "", ""]], [5.0, 5.7, 6.0])
+    gb.grid_table(doc, ["Tên", "Năm học", "Trường"], [["", "", ""]], [5.0, 5.7, 6.0])
 
     # 8. Văn hóa
     gb.section(doc, "8", "ぶんか", "Văn hóa")

@@ -8,8 +8,9 @@ SAMPLE_SYLLABUS = {
             "今日", "明日", "時間", "毎日", "図書館", "教室",
         ],
         "extra": [
-            "私", "名前", "国", "ベトナム", "東京",
+            "私", "名前", "国", "一年生", "三年生",
             "目次", "漢字", "日本人", "読", "来", "勉強", "書", "付録", "例", "第", "課",
+            "登場人物",
         ],
     }
 }
@@ -21,37 +22,49 @@ LESSON_CONTRACT = {
     "lesson_no": 1,
     "jlpt_level": "N5",
     "title_jp": "あたらしいともだち",
-    "title_vn": "Bạn mới",
+    "title_vn": "Bạn mới tại Đại học IMEJI",
     "can_do_goals": [
-        "Có thể chào hỏi và tự giới thiệu tên, quốc tịch.",
-        "Có thể hỏi và trả lời về trường học, ngành học.",
+        "Có thể chào hỏi và tự giới thiệu tên, năm học tại trường.",
+        "Có thể hỏi và trả lời về giáo viên, sinh viên và môn học.",
         "Có thể sử dụng mẫu câu N は N です trong giao tiếp cơ bản.",
         "Có thể đọc hiểu đoạn giới thiệu ngắn có furigana.",
     ],
     "characters": [
         {
             "id": "NV-01",
-            "name": "ミン",
-            "voice_profile": "Nam trẻ, nói chậm rõ (AivisSpeech)",
+            "name": "いずみ先生",
+            "voice_profile": "Giáo viên Đại học IMEJI chuyên dạy ngữ pháp; điềm đạm, kỹ lưỡng, chu đáo (AivisSpeech: まい)",
             "studio_host_bridge": "Izumi",
         },
         {
             "id": "NV-02",
-            "name": "ゆい",
-            "voice_profile": "Nữ trẻ, tự nhiên (AivisSpeech)",
+            "name": "はな",
+            "voice_profile": "Sinh viên năm 1 Đại học IMEJI; hiền hậu, dễ thương, hay tò mò (AivisSpeech: 花音)",
             "studio_host_bridge": "Hana",
+        },
+        {
+            "id": "NV-03",
+            "name": "ふみ",
+            "voice_profile": "Sinh viên năm 3, đàn anh của Hana tại Đại học IMEJI; trầm tính, chu đáo, ấm áp (AivisSpeech: fumifumi)",
+            "studio_host_bridge": "Fumi",
+        },
+        {
+            "id": "NV-04",
+            "name": "なぎ先生",
+            "voice_profile": "Giảng viên thực tập Đại học IMEJI chuyên dạy giao tiếp; lạc quan, yêu đời (AivisSpeech: Nagi)",
+            "studio_host_bridge": "Nagi",
         },
     ],
     "dialogues": [
         {
             "scene_id": "1-01",
-            "title": "Gặp gỡ tại sảnh trường đại học",
+            "title": "Gặp gỡ tại sảnh Đại học IMEJI",
             "audio_track": "1-01",
             "lines": [
-                {"speaker": "ミン", "text_ruby": "はじめまして。ミンです。"},
-                {"speaker": "ゆい", "text_ruby": "はじめまして。ゆいです。ベトナムの人{ひと}ですか。"},
-                {"speaker": "ミン", "text_ruby": "はい、そうです。さくら大学{だいがく}の学生{がくせい}です。"},
-                {"speaker": "ゆい", "text_ruby": "わたしは日本{にほん}の学生{がくせい}です。どうぞよろしく。"},
+                {"speaker": "はな", "text_ruby": "はじめまして。はなです。イメジ大学{だいがく}の一年生{いちねんせい}です。"},
+                {"speaker": "ふみ", "text_ruby": "はじめまして。ふみです。三年生{さんねんせい}です。どうぞよろしく。"},
+                {"speaker": "いずみ", "text_ruby": "はなさん、ようこそ。いずみです。日本語{にほんご}の先生{せんせい}です。"},
+                {"speaker": "なぎ", "text_ruby": "なぎです。いっしょにたのしく勉強{べんきょう}しましょう。"},
             ],
         }
     ],
@@ -66,10 +79,10 @@ LESSON_CONTRACT = {
         {
             "title": "1.　N₁ は N₂ です　　Khẳng định danh từ",
             "pattern": "N₁ は N₂ です。",
-            "explanation": "Dùng để giới thiệu tên, nghề nghiệp hoặc quốc tịch của N₁.",
+            "explanation": "Dùng để giới thiệu tên, vai trò hoặc trường học của N₁.",
             "examples": [
-                "ミンさんは学生{がくせい}です。",
-                "ゆいさんは日本{にほん}の人{ひと}です。",
+                "はなさんは学生{がくせい}です。",
+                "いずみさんは日本語{にほんご}の先生{せんせい}です。",
             ],
         },
         {
@@ -77,7 +90,7 @@ LESSON_CONTRACT = {
             "pattern": "N₁ の N₂",
             "explanation": "Nối hai danh từ, trong đó N₁ bổ nghĩa cho N₂ (thuộc về N₁).",
             "examples": [
-                "さくら大学{だいがく}の学生{がくせい}です。",
+                "イメジ大学{だいがく}の学生{がくせい}です。",
                 "日本語{にほんご}の先生{せんせい}です。",
             ],
         },
@@ -90,20 +103,20 @@ LESSON_CONTRACT = {
         {"char": "生", "meaning": "SINH (sống, sinh ra)", "on": "セイ・ショウ", "kun": "い（きる）", "compounds": [["先生{せんせい}", "せんせい", "giáo viên"], ["学生{がくせい}", "がくせい", "sinh viên"]]},
     ],
     "reading": {
-        "passage_ruby": "はじめまして。私{わたし}の名前{なまえ}はミンです。ベトナムから来{き}ました。さくら大学{だいがく}の学生{がくせい}です。毎日{まいにち}、図書館{としょかん}で日本語{にほんご}を勉強{べんきょう}します。",
+        "passage_ruby": "はじめまして。私{わたし}の名前{なまえ}ははなです。イメジ大学{だいがく}の一年生{いちねんせい}です。毎日{まいにち}、図書館{としょかん}でふみさんと日本語{にほんご}を勉強{べんきょう}します。",
         "questions": [
-            "ミンさんはどこの国{くに}の人{ひと}ですか。",
-            "ミンさんは毎日{まいにち}どこで日本語{にほんご}を勉強{べんきょう}しますか。",
+            "はなさんはどこの大学{だいがく}の学生{がくせい}ですか。",
+            "はなさんは毎日{まいにち}どこで日本語{にほんご}を勉強{べんきょう}しますか。",
         ],
     },
     "exercises": [
         {"level": 1, "prompt": "Ghép câu giới thiệu tên và trường học theo mẫu N₁ は N₂ です。"},
-        {"level": 2, "prompt": "Đóng vai theo cặp hỏi thăm tên và quốc tịch của bạn mới."},
+        {"level": 2, "prompt": "Đóng vai theo cặp hỏi thăm tên và năm học của bạn mới tại Đại học IMEJI."},
     ],
     "audio_manifest": {
         "engine": "aivis",
         "tracks": [
-            {"track_id": "1-01", "title": "Hội thoại: Gặp gỡ tại sảnh trường"},
+            {"track_id": "1-01", "title": "Hội thoại: Gặp gỡ tại sảnh Đại học IMEJI"},
             {"track_id": "1-02", "title": "Từ vựng trọng tâm Bài 1"},
         ],
     },
@@ -111,13 +124,13 @@ LESSON_CONTRACT = {
         {
             "code": "1-01",
             "ratio": "3.9:1 (ngang)",
-            "description": "Min và Yui chào nhau tại sảnh trường đại học.",
+            "description": "Phong cách người thật (non-chibi): Hana, Fumi, cô Izumi và cô Nagi chào nhau tại sảnh Đại học IMEJI; bong bóng thoại 100% tiếng Nhật có furigana.",
             "language": "ja",
         },
         {
             "code": "1-03",
             "ratio": "1:1",
-            "description": "Minh họa văn hóa cúi chào Ojigi của Nhật Bản.",
+            "description": "Minh họa người thật (non-chibi): văn hóa cúi chào Ojigi của Nhật Bản.",
             "language": "ja",
         },
     ],

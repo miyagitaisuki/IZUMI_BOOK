@@ -63,8 +63,20 @@ Triển khai trong Wave 3 (`n3_builder.py`), giữ nguyên 14 tiêu chí kỹ th
 8. `8 ぶんか`: Văn hóa công sở & xã hội Nhật Bản hiện đại.
 9. `9 じこひょうか`: Bảng 4 cột khớp 4 mục tiêu Can-do.
 
-## 4. Nguyên tắc Sư phạm & Minh họa
+## 4. Nguyên tắc Sư phạm, Hệ thống Nhân vật & Minh họa
 - Thời lượng thiết kế: **90 phút/bài**, trần cứng **4 điểm ngữ pháp/bài** (lý tưởng 2–3).
 - Cấm dùng thuật ngữ ngôn ngữ học hàn lâm (`主語`, `目的語`, `修飾語`, `品詞`, `活用形`, `機能語`, `受け手`, `話し手`).
-- Tranh minh họa: bong bóng thoại **100% tiếng Nhật có furigana**, tuyệt đối không có tiếng Anh; giữ dàn nhân vật sách hiện có, đồng bộ cầu nối Lemo-Opuscar khi đưa sang Video Studio.
 - Audio: Bắt buộc dùng **AivisSpeech** (`engine: "aivis"`), không dùng VOICEVOX.
+
+### Hệ thống 4 Nhân vật Chính — Đại học IMEJI (SSOT)
+Chỉ **4 nhân vật chính** dưới đây được giới thiệu trên trang mở đầu **Nhân vật**, có LoRA riêng và dùng để sinh toàn bộ tranh minh họa nhân vật của bộ giáo trình:
+
+| Mã | Tên sách (JP) | Tên gọi | Vai trò tại Đại học IMEJI | Chuyên môn / Vị trí | Tính cách | Giọng AivisSpeech |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `NV-01` | `いずみ先生` | **Izumi** | Giáo viên Đại học IMEJI | Chuyên dạy ngữ pháp | Điềm đạm, kỹ lưỡng, chu đáo | `まい` |
+| `NV-02` | `はな` | **Hana** | Sinh viên năm 1 (mới vào trường) | Sinh viên năm nhất | Hiền hậu, dễ thương, hay tò mò | `花音` |
+| `NV-03` | `ふみ` | **Fumi** | Sinh viên năm 3 (đàn anh của Hana) | Sinh viên năm ba | Trầm tính, chu đáo, ấm áp | `fumifumi` |
+| `NV-04` | `なぎ先生` | **Nagi** | Giảng viên thực tập Đại học IMEJI | Chuyên dạy giao tiếp tiếng Nhật | Lạc quan, yêu đời | `Nagi` |
+
+- **Quy tắc Nhân vật Phụ:** Các nhân vật phụ (bạn cùng lớp, nhân viên cửa hàng, người hỏi đường, bác sĩ, đồng nghiệp...) **không có ảnh chân dung, không có LoRA và không đưa vào trang mở đầu Nhân vật**, nhưng vẫn xuất hiện linh hoạt trong hội thoại, bài đọc và bài tập để tránh lặp nhân vật.
+- **Phong cách Minh họa Giáo trình:** Bắt buộc dùng **phiên bản người thật (tỉ lệ người trưởng thành / realistic)** cho cả 4 nhân vật chính — **tuyệt đối không dùng phong cách chibi** của `IZUMI_STUDIO_RUST`. Bong bóng thoại trong tranh **100% tiếng Nhật có furigana** trên nền trắng sạch, tuyệt đối không có tiếng Anh.

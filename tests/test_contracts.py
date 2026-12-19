@@ -32,7 +32,7 @@ def test_contracts_export_and_schema(tmp_path):
 
     studio = json.loads(s_path.read_text(encoding="utf-8"))
     assert studio["audio_engine"] == "aivis"
-    assert studio["studio_hosts"] == ["Izumi", "Hana", "Fumi"]
+    assert studio["studio_hosts"] == ["Izumi", "Hana", "Fumi", "Nagi"]
 
     qbank = json.loads(q_path.read_text(encoding="utf-8"))
     assert qbank["textbook_name"] == "IZUMI BOOK"
