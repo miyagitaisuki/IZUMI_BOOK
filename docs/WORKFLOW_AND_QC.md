@@ -105,3 +105,5 @@ pytest -q
 # 3. Kiểm tra trạng thái Git sạch sẽ (Cấm tuyệt đối git clean -fdx)
 git status --short
 ```
+
+Sổ tay thao tác cho AI (6 bộ kiểm, lệnh thật, bảng tra lỗi QC, điều kiện PASS đủ): [`QC_GUIDE_FOR_AI.md`](./QC_GUIDE_FOR_AI.md).
