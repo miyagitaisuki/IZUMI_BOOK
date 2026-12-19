@@ -11,6 +11,7 @@ use izumi_book_core::contract::{
     export_lesson_contract, export_qbank_chapter_scope, export_studio_manifest, load_contract_file,
 };
 use izumi_book_core::design::{dump_tokens, tokens_sha256, PageId, ThemeId};
+use izumi_book_core::layout_ir::{compile_layout_ir, schema_text};
 use izumi_book_core::preflight::{run_preflight, LessonStandard};
 use izumi_book_core::publication::load_publication;
 use izumi_book_core::qc::{audit_docx, QcOptions, DEFAULT_KANJI_CEILING};
@@ -126,6 +127,36 @@ enum Commands {
         /// Output the report as JSON
         #[arg(long)]
         json: bool,
+    },
+    /// Compile a baked book into the semantic Layout IR v1 (no raw colours, fonts or widths)
+    CompileIr {
+        /// baked_book.json
+        #[arg(long)]
+        baked: PathBuf,
+        /// Target edition name from book_publication.yaml (e.g. docx_student)
+        #[arg(long)]
+        target: String,
+        /// Output layout_ir.v1.json
+        #[arg(long)]
+        out: PathBuf,
+        /// book_publication.yaml (default: book_publication.yaml next to the baked book)
+        #[arg(long)]
+        publication: Option<PathBuf>,
+        /// Theme pack id (default: izumi-style-v2)
+        #[arg(long, default_value = "izumi-style-v2")]
+        theme: String,
+        /// Page spec id (a4 or b5)
+        #[arg(long, default_value = "a4")]
+        page: String,
+        /// Series profile (default: izumi-jlpt-21)
+        #[arg(long, default_value = "izumi-jlpt-21")]
+        series: String,
+    },
+    /// Write schemas/layout_ir.v1.schema.json generated from the Rust structs
+    DumpIrSchema {
+        /// Output schema path
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -417,6 +448,82 @@ fn run(cli: Cli) -> Result<u8, Failure> {
                 }
             }
             Ok(if report.passed { 0 } else { 1 })
+        }
+        Commands::CompileIr {
+            baked,
+            target,
+            out,
+            publication,
+            theme,
+            page,
+            series,
+        } => {
+            let profile = resolve_profile(&series)?;
+            let theme_id = ThemeId::parse(&theme).map_err(Failure::error)?;
+            let page_id = PageId::parse(&page).map_err(Failure::error)?;
+            let book = load_baked_book(&baked).map_err(Failure::from_bake)?;
+            let publication_path = match publication {
+                Some(path) => path,
+                None => baked
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .join("book_publication.yaml"),
+            };
+            if !publication_path.exists() {
+                return Err(Failure::error(format!(
+                    "{} not found; pass --publication <book_publication.yaml> to resolve target '{target}'",
+                    publication_path.display()
+                )));
+            }
+            let loaded = load_publication(&publication_path, &profile)
+                .map_err(|err| Failure::error(err.message))?;
+            let resolved = loaded.targets.get(&target).ok_or_else(|| {
+                let names: Vec<&str> = loaded.targets.keys().map(String::as_str).collect();
+                let available = if names.is_empty() {
+                    "none".to_string()
+                } else {
+                    names.join(", ")
+                };
+                Failure::error(format!(
+                    "unknown target '{target}' (available: {available})"
+                ))
+            })?;
+            let document = compile_layout_ir(&book, resolved, &profile, theme_id, page_id)
+                .map_err(Failure::error)?;
+            let value =
+                serde_json::to_value(&document).map_err(|err| Failure::error(err.to_string()))?;
+            let text = serde_json::to_string_pretty(&value)
+                .map_err(|err| Failure::error(err.to_string()))?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).map_err(|err| {
+                        Failure::error(format!("Cannot create {}: {err}", parent.display()))
+                    })?;
+                }
+            }
+            std::fs::write(&out, format!("{text}\n"))
+                .map_err(|err| Failure::error(format!("Cannot write {}: {err}", out.display())))?;
+            println!(
+                "[IZUMI BOOK IR] {} -> {} ({} section(s))",
+                document.book_id,
+                out.display(),
+                document.sections.len()
+            );
+            Ok(0)
+        }
+        Commands::DumpIrSchema { out } => {
+            let text = schema_text().map_err(Failure::error)?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).map_err(|err| {
+                        Failure::error(format!("Cannot create {}: {err}", parent.display()))
+                    })?;
+                }
+            }
+            std::fs::write(&out, text)
+                .map_err(|err| Failure::error(format!("Cannot write {}: {err}", out.display())))?;
+            println!("{}", out.display());
+            Ok(0)
         }
     }
 }

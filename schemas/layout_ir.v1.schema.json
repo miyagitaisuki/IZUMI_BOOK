@@ -1,0 +1,651 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LayoutDocument",
+  "description": "The compiled, closed layout document of one target edition of one booklet.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "IR format version ([`IR_VERSION`]).",
+      "type": "string"
+    },
+    "book_id": {
+      "description": "Booklet book id, e.g. `IZUMI_N5_B01`.",
+      "type": "string"
+    },
+    "series_code": {
+      "description": "Series namespace of the profile, e.g. `IZUMI`.",
+      "type": "string"
+    },
+    "locale": {
+      "description": "Locale id of the profile (`vi`, `en`, `ja`).",
+      "type": "string"
+    },
+    "theme": {
+      "description": "Semantic theme id (`izumi-style-v2`); colours live in the `ThemePack`, not here.",
+      "type": "string"
+    },
+    "page": {
+      "description": "Semantic page id (`a4`, `b5`); widths live in the `PageSpec`, not here.",
+      "type": "string"
+    },
+    "target": {
+      "description": "Target edition name from `book_publication.yaml`, e.g. `docx_student`.",
+      "type": "string"
+    },
+    "audience": {
+      "description": "Audience (`student`, `teacher`); empty when the target does not declare one.",
+      "type": "string"
+    },
+    "medium": {
+      "description": "Medium (`print`, `screen`); empty when the target does not declare one.",
+      "type": "string"
+    },
+    "furigana_mode": {
+      "description": "Furigana mode of the target (`full`, `progressive`).",
+      "type": "string"
+    },
+    "booklet_no": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "jlpt_level": {
+      "type": "string"
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LayoutSection"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "book_id",
+    "series_code",
+    "locale",
+    "theme",
+    "page",
+    "target",
+    "audience",
+    "medium",
+    "furigana_mode",
+    "booklet_no",
+    "jlpt_level",
+    "sections"
+  ],
+  "$defs": {
+    "LayoutSection": {
+      "description": "One section of the document, in reading order.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DocumentSectionKind"
+        },
+        "number": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "lesson_no": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IrBlock"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "blocks"
+      ]
+    },
+    "DocumentSectionKind": {
+      "description": "Closed set of document sections: front matter, the lesson opening, the nine lesson\nsections of `design::SectionKind`, and the end-of-book appendix.",
+      "type": "string",
+      "enum": [
+        "front_matter",
+        "lesson",
+        "dialogue",
+        "vocabulary",
+        "grammar",
+        "expression_notes",
+        "practice",
+        "reading_writing",
+        "review_practice",
+        "culture",
+        "self_evaluation",
+        "appendix"
+      ]
+    },
+    "IrBlock": {
+      "description": "The closed set of 12 semantic block kinds. Unknown fields (for example an injected\n`color`, `font` or `widths_cm`) are refused by `#[serde(deny_unknown_fields)]`.",
+      "oneOf": [
+        {
+          "description": "Lesson opening banner (lesson number, title, can-do goals).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "lesson_banner"
+            },
+            "lesson_no": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "lesson_id": {
+              "type": "string"
+            },
+            "title_jp": {
+              "type": "string"
+            },
+            "title_vn": {
+              "type": "string"
+            },
+            "goals": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TextSpan"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "lesson_no",
+            "lesson_id",
+            "title_jp",
+            "title_vn",
+            "goals"
+          ]
+        },
+        {
+          "description": "Audio strip / QR line below the banner.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "audio_strip"
+            },
+            "lesson_no": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "track_first": {
+              "type": "string"
+            },
+            "track_last": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "lesson_no",
+            "track_first",
+            "track_last"
+          ]
+        },
+        {
+          "description": "Header of one of the profile's numbered sections.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "section_header"
+            },
+            "section": {
+              "$ref": "#/$defs/DocumentSectionKind"
+            },
+            "number": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "jp_kana": {
+              "type": "string"
+            },
+            "vn_label": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "section",
+            "number",
+            "jp_kana",
+            "vn_label"
+          ]
+        },
+        {
+          "description": "Styled paragraph (style is a semantic `StyleId` name, never a font or a colour).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "paragraph"
+            },
+            "style": {
+              "type": "string"
+            },
+            "spans": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TextSpan"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "style",
+            "spans"
+          ]
+        },
+        {
+          "description": "Grammar pattern box.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pattern_box"
+            },
+            "title": {
+              "type": "string"
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "explanation": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TextSpan"
+              }
+            },
+            "examples": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TextSpan"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "title",
+            "pattern",
+            "explanation",
+            "examples",
+            "notes"
+          ]
+        },
+        {
+          "description": "Reading passage (lesson reading or an exercise passage).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reading_passage"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "Kanji card with readings and vocabulary compounds.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "kanji_card"
+            },
+            "stable_id": {
+              "type": "string"
+            },
+            "character": {
+              "type": "string"
+            },
+            "meaning": {
+              "type": "string"
+            },
+            "on": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kun": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "compounds": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "stable_id",
+            "character",
+            "meaning",
+            "compounds"
+          ]
+        },
+        {
+          "description": "Semantic table (vocabulary, kanji words, exercises, appendices, front matter).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "semantic_table"
+            },
+            "table_kind": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "header": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "header",
+            "rows"
+          ]
+        },
+        {
+          "description": "Culture note split into text beside a picture (section 2.5 metadata included).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "culture_split"
+            },
+            "code": {
+              "type": "string"
+            },
+            "alt_text": {
+              "type": "string"
+            },
+            "aspect_hint": {
+              "$ref": "#/$defs/AspectHint"
+            },
+            "asset_key": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "paragraphs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code",
+            "alt_text",
+            "aspect_hint",
+            "asset_key",
+            "paragraphs"
+          ]
+        },
+        {
+          "description": "Illustration cue / placeholder with section 2.5 asset metadata.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "illustration_cue"
+            },
+            "code": {
+              "type": "string"
+            },
+            "alt_text": {
+              "type": "string"
+            },
+            "aspect_hint": {
+              "$ref": "#/$defs/AspectHint"
+            },
+            "asset_key": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "placement": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code",
+            "alt_text",
+            "aspect_hint",
+            "asset_key",
+            "description"
+          ]
+        },
+        {
+          "description": "Safe callout escape hatch: tone comes from a `PedagogyRole`, decoration from an\n`IconToken`; no free colour or glyph literal.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "callout_card"
+            },
+            "role": {
+              "type": "string"
+            },
+            "icon": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TextSpan"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "role",
+            "icon",
+            "lines"
+          ]
+        },
+        {
+          "description": "Safe form-grid escape hatch: per-mille column weights must add up to\n[`FORM_GRID_TOTAL`] (1000).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "form_grid"
+            },
+            "column_weights": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/FormCell"
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "column_weights",
+            "rows"
+          ]
+        }
+      ]
+    },
+    "TextSpan": {
+      "description": "One text run of a block. Ruby markup inside `text` (`漢字{かんじ}`) is content, not style.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/TextTone",
+          "default": "normal"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    },
+    "TextTone": {
+      "description": "Semantic tone of a text run (`docs/STYLE_GUIDE.md`); colours come from the `ThemePack`.",
+      "oneOf": [
+        {
+          "description": "Body text.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "Warning / answer emphasis (`alert` in the Python renderer).",
+          "type": "string",
+          "const": "alert"
+        },
+        {
+          "description": "Secondary note (`muted` in the Python renderer).",
+          "type": "string",
+          "const": "muted"
+        }
+      ]
+    },
+    "AspectHint": {
+      "description": "How the renderer should frame a picture (section 2.5: NetaYume local illustrations).",
+      "oneOf": [
+        {
+          "description": "Single picture (`<cue_slug>.{png,jpg}`).",
+          "type": "string",
+          "const": "single"
+        },
+        {
+          "description": "Super-wide picture split into three panels (`_p01.._p03`).",
+          "type": "string",
+          "const": "strip_3"
+        },
+        {
+          "description": "Super-wide picture split into four panels (`_p01.._p04`).",
+          "type": "string",
+          "const": "strip_4"
+        }
+      ]
+    },
+    "FormCell": {
+      "description": "One cell of a [`IrBlock::FormGrid`]; its text spans carry the semantic tones.",
+      "type": "object",
+      "properties": {
+        "spans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "spans"
+      ]
+    }
+  }
+}

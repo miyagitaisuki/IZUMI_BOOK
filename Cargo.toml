@@ -21,3 +21,4 @@ roxmltree = "0.20"
 fancy-regex = "0.14"
 sha2 = "0.10"
 clap = { version = "4", features = ["derive"] }
+schemars = "1"

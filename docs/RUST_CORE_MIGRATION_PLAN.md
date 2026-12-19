@@ -74,6 +74,28 @@ Qua quá trình vận hành nhiều PR liên tiếp với nhiều AI agent trên
 * Đối chiếu 1-1 danh sách 14 icon trong `src/izumi_book/icons.py` với `IconToken` từ `design_tokens.v2.json` trong CI.
 * Giữ nguyên `compose.py` và `n3_builder.py` trong thời gian chuyển đổi cho các cuốn legacy / N3 tới khi đường IR thay thế hoàn toàn.
 
+### 2.5. Quy ước Minh họa Cục bộ (NetaYume), Tách khung Siêu ngang & Tự động Thay Placeholder (PR-3 / PR-4)
+
+Để đồng bộ pipeline tạo tranh cục bộ bằng **NetaYume Lumina (Apache 2.0)** + LoRA 4 nhân vật chính (`Izumi`, `Hana`, `Fumi`, `Nagi`, tỉ lệ người trưởng thành — không chibi) mà không phá vỡ `R05` hay làm méo ảnh:
+
+1. **Quy ước đường dẫn ảnh cục bộ theo `cue.code`:**
+   * Gốc tìm kiếm theo thứ tự ưu tiên: (1) biến môi trường `IZUMI_BOOK_EXTERNAL_ASSETS` (`BookConfig.external_assets_dir`), (2) thư mục cục bộ `assets/` trong repo (đã khóa trong `.gitignore`, tuyệt đối không commit lên Git public theo `R05`).
+   * Cấu trúc đường dẫn chuẩn:
+     * Ảnh đơn: `<assets_root>/illustrations/<book_slug>/<cue_slug>.{png,jpg}` (ví dụ `assets/illustrations/b02/1-01.png`, trong đó `cue_slug` chuẩn hóa từ `cue.code` về chữ thường, chỉ giữ `[a-z0-9_-]`).
+     * Dải nhiều ô (panel strip): `<assets_root>/illustrations/<book_slug>/<cue_slug>_p01.{png,jpg}`, `_p02.{png,jpg}`… (tự nhận diện theo thứ tự tăng dần khi tách khung siêu ngang).
+   * Định dạng & chất lượng: **chỉ dùng `.png` hoặc `.jpg`** (không dùng `.webp` vì Word xử lý không ổn định và bị `R05` chặn); nhắm độ phân giải in **300 DPI** (~1970 px cho khung ngang `16.7 cm`), kiểm soát dung lượng để file `.docx` không bị phình quá mức.
+2. **Chính sách tách khung siêu ngang & cấm model tự vẽ chữ:**
+   * **Cấm NetaYume vẽ chữ / bong bóng thoại:** Prompt luôn khóa ảnh sạch không chữ (`no text, no speech bubbles, clean white background`). Nhãn tiếng Nhật / furigana (nếu có) được chồng bằng script hậu xử lý (Pillow/SVG) hoặc ô chữ Word dùng đúng font `UD Digi Kyokasho NP`.
+   * **Tách khung siêu ngang (`≥ 3.5:1`, ví dụ `4.2:1`, `5.6:1`, `6:1`, `7:1`):**
+     * *Tranh bảng hoạt động / áp phích nhiều chủ thể* (`5.6:1`, `6:1`, `7:1`): tách thành **3–4 ô độc lập tỉ lệ `1:1` hoặc `4:3`** (`_p01.._p04`), ghép ngang bằng bảng không viền đúng tỉ lệ cột của `PageSpec` (hoặc ghép strip chuẩn 300 DPI).
+     * *Tranh cảnh hội thoại mở bài* (`4.2:1` – `4.6:1`): nới chiều cao khung lên khoảng `2.2:1` – `2.5:1`, hoặc sinh khung `16:9` rồi crop sạch nền trắng trên/dưới — tuyệt đối không ép model sinh trực tiếp tỉ lệ siêu dẹt.
+3. **Cơ chế tự động thay placeholder bằng ảnh thật (PR-3 & PR-4):**
+   * **Ở PR-3 (`layout_ir.rs`):** Khối `IrBlock::IllustrationCue` và `IrBlock::CultureSplit` mang đủ ngữ nghĩa `code`, `alt_text`, `aspect_hint` (`single` | `strip_3` | `strip_4`), và `asset_key` (chuẩn hóa tất định từ `book_id` + `cue.code`) — **không ghi đường dẫn tuyệt đối của máy cá nhân** vào `layout_ir.v1.json`.
+   * **Ở PR-4 (`render_ir.py`):** Khi render `IllustrationCue` / `CultureSplit`:
+     * Nếu tìm thấy ảnh đơn (`<cue_slug>.{png,jpg}`) hoặc bộ dải ô (`<cue_slug>_p01..p0N.{png,jpg}`) trong `<assets_root>`: tự động chèn ảnh thật bằng `add_picture` (giữ đúng tỉ lệ, căn giữa, không vượt `PageSpec.content_width_cm`) và ghi `alt_text` vào thẻ XML `wp:docPr/@descr` để đạt chuẩn trợ năng.
+     * Nếu **chưa có file ảnh** trên máy (chế độ soạn nháp / CI public): tự động rơi về khung placeholder `[HÌNH <code>] ...` như hiện hành mà không báo lỗi gãy build.
+     * Hỗ trợ cờ `--require-illustrations` trên `izumi-book-rs publish` / `preflight` (tắt mặc định khi soạn nháp; bật khi chốt bản in cuối để chặn quên ảnh).
+
 ---
 
 ## 3. Cấu trúc Thư mục Mục tiêu
@@ -133,8 +155,8 @@ Mọi PR tuân thủ mô hình *Strangler Fig*: giữ xanh toàn bộ CI hiện 
 | :--- | :--- | :--- | :--- |
 | **PR-1 (Gọn)** | Dựng Cargo workspace, `design.rs` (`ThemePack` Style v2 + `PageSpec` A4/B5 với cột tỉ lệ % + `SectionKind` + `dump-tokens` + test khóa **SHA-256 snapshot** cho `design_tokens.v2.json`), `qc.rs` (14 điểm + 4 Whitelist + `--allow-legacy` + `--kanji-ceiling`), cập nhật `.gitignore` (`/target/`) và CI. **Chưa đưa `SeriesProfile` hay đổi schema v1.** | **Không đụng 1 dòng Python nào.** Dùng ngay `izumi-book-rs qc` làm cổng chặn AI chế giao diện cho bộ 21 cuốn và chặn luôn việc AI tự sửa `design.rs`. | `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` xanh (gồm test khóa SHA-256); `izumi-book-rs qc` khớp `qc.py` trên `izumi_sample.docx` và bắt 100% test bơm màu/font/style lạ; `check_public_guardrails.py` & `pytest -q` xanh. |
 | **PR-2** | Thêm `series.rs` (`SeriesProfile` cho 21 cuốn N5–N3, phủ quy tắc N3 `6 kanji` + nhãn register của `n3_builder.py`, và mở đường cho giáo trình mới), chuyển `contract.rs`, `bake.rs`, `publication.rs`, `preflight.rs` sang Rust + thêm `tests/test_parity_rust_py.py`. | Pipeline Python vẫn hoạt động song song làm chuẩn đối chiếu; `lesson_contract.v1` giữ nguyên tương thích 100%. | Đầu ra JSON (`baked_book.json`, `studio_manifest.json`, `qbank_chapter_scope.json`) của Rust khớp 100% với Python trên bộ bài mẫu. |
-| **PR-3** | Xây dựng `layout_ir.rs` (gồm `CalloutCard`/`FormGrid`), lệnh `compile-ir` và sinh `schemas/layout_ir.v1.schema.json`. | Chưa thay đổi lệnh `publish` hiện hành. | `baked_book.json` bài mẫu biên dịch ra `layout_ir.v1.json` hợp lệ 100% theo schema, 0 mã hex màu, 0 độ rộng cm thô. |
-| **PR-4** | Viết `src/izumi_book/renderer/render_ir.py` (phủ cả N5–N4 và 9 mục N3) và nối `izumi-book-rs publish` gọi Python renderer + tự chạy `qc` ở cuối lệnh. | Cuốn cũ tiếp tục chạy đường legacy; cuốn mới đi trọn luồng Rust → IR → Python Renderer → Rust QC. | DOCX từ luồng mới đạt `0 error, 0 warning` trên `izumi-book-rs qc` (Strict Style v2) và qua `scripts/render_check.py`. |
+| **PR-3** | Xây dựng `layout_ir.rs` (gồm `CalloutCard`/`FormGrid` và `asset_key`/`aspect_hint` cho minh họa theo mục 2.5), lệnh `compile-ir` và sinh `schemas/layout_ir.v1.schema.json`. | Chưa thay đổi lệnh `publish` hiện hành. | `baked_book.json` bài mẫu biên dịch ra `layout_ir.v1.json` hợp lệ 100% theo schema, 0 mã hex màu, 0 độ rộng cm thô, 0 đường dẫn máy cá nhân. |
+| **PR-4** | Viết `src/izumi_book/renderer/render_ir.py` (phủ cả N5–N4, 9 mục N3 và cơ chế tự động chèn ảnh thật / dải ô từ `assets/` + fallback placeholder theo mục 2.5) và nối `izumi-book-rs publish` gọi Python renderer + tự chạy `qc` ở cuối lệnh. | Cuốn cũ tiếp tục chạy đường legacy; cuốn mới đi trọn luồng Rust → IR → Python Renderer → Rust QC (hỗ trợ cả bản nháp placeholder lẫn bản in có ảnh NetaYume). | DOCX từ luồng mới đạt `0 error, 0 warning` trên `izumi-book-rs qc` (Strict Style v2) và qua `scripts/render_check.py`. |
 | **PR-5** | Cho `src/izumi_book/design.py` đọc trực tiếp từ `design_tokens.v2.json`, đồng bộ test 1-1 `icons.py` với `IconToken`, cập nhật `docs/PUBLISHING_ARCHITECTURE.md` & `AGENTS.md`, giữ `python -m izumi_book` làm vỏ bọc tương thích. | Thói quen gọi lệnh của tác giả và các script cục bộ không bị gãy. | Toàn bộ `cargo test`, `pytest -q`, `check_public_guardrails.py` và CI smoke test đều PASS. |
 
 ---
