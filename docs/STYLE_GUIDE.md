@@ -4,22 +4,24 @@ Tài liệu này là **Single Source of Truth** hợp nhất toàn bộ quy chu�
 
 ## 1. Nhận diện & Typography
 - **Thương hiệu chân trang:** `IZUMI BOOK · Giáo trình Tiếng Nhật Hiện đại` (cấu hình qua `BookConfig`).
-- **Font chữ bắt buộc:** Tiếng Nhật `UD Digi Kyokasho NP` (đăng ký đủ `NP`, `NP-R`, `NP-B` trong `word/fontTable.xml`); Tiếng Việt `Times New Roman`.
+- **Font chữ bắt buộc:** Tiếng Nhật `UD Digi Kyokasho NP` (đăng ký đủ `NP`, `NP-R`, `NP-B` trong `word/fontTable.xml`); Tiếng Việt **Inter v4** (`Inter 18pt` thường/đậm, `Inter 18pt Light` cho phụ đề/tiêu đề tiếng Việt, `Inter 18pt SemiBold` cho số mục/nhãn bậc).
 - **Khổ trang A4 đối xứng (`w:mirrorMargins`):** Lề trong `2.4 cm`, lề ngoài `1.9 cm`, trên/dưới `2.0 cm`, vùng nội dung rộng `16.7 cm`.
 - **Real Word Ruby (`<w:ruby>`):** Tỉ lệ `66%` chữ gốc, tối thiểu `8 pt` (`16 hps`), căn giữa.
 
-### Token thiết kế & khoảng cách (Style v2 — Google Gradient 60/30/10)
+### Token thiết kế & khoảng cách (Style v2 Chốt Chuẩn — Google Gradient Replica + Inter)
 - Font, màu, cỡ chữ, khoảng cách và độ rộng cột chỉ khai báo trong `src/izumi_book/design.py`. Không hard-code lại trong script từng cuốn.
-- **Tỷ lệ 60/30/10:** 60% nền trắng (`#FFFFFF`), 30% nền pastel nhẹ (5–8%) cho khối sư phạm, 10% màu nhấn đậm chuẩn WCAG AAA (≥ 7:1 trên trắng) & gradient Gemini:
-  - Xanh dương (cấu trúc / ngữ pháp / hội thoại): `BLUE_DARK = #174EA6`, pastel `BLUE_LIGHT = #E8F0FE`.
-  - Đỏ (số mục / audio / cảnh báo): `RED = #A50E0E`, pastel `RED_WASH = #FCEFED`.
-  - Vàng hổ phách (ghi chú biểu hiện / mẹo): `AMBER_DARK = #7C4A03`, pastel `AMBER_WASH = #FEF7E0`.
-  - Xanh lá (mục tiêu Can-do / chữ Hán / đọc / văn hóa): `GREEN_DARK = #0D5A2A` (đạt chuẩn AAA trên trắng), pastel `GREEN_WASH = #E6F4EA`.
-  - **Gradient Gemini (DrawingML `<a:gradFill>` thuần XML):** `GRADIENT_GEMINI = (#4285F4 → #9B72CB → #D96570)` dùng cho dải đầu bài & tai `課 1..8`; `GRADIENT_BLUE_WHITE = (#174EA6 → #4285F4 → #FFFFFF)` dùng cho gạch chân `GT_Section`.
-  - **Thẻ Hán tự:** Ô luyện viết khóa vuông 1:1 chính xác `1.4 × 1.4 cm` (`KANJI_BOX_CM = 1.4`, `w:trHeight w:hRule="exact"`, 6 ô/hàng); bảng `compounds` đồng bộ pastel xanh lá.
-  - **Tương thích ngược:** `compose.py` và `qc.py` vẫn nhận diện các fill `LEGACY_*` (`#C8102E`, `#1F5FAD`, `#E3EEF9`, `#F4F8FC`).
+- **Tỷ lệ 60/30/10 & 4 vai trò sư phạm WCAG AAA (≥ 7:1 trên `#FFFFFF`):**
+  - `grammar` (Xanh dương — `3 ぶんぽう`, hộp mẫu câu, bảng cấu trúc): accent `#1A73E8`, pastel `#EEF4FE`, chữ đậm AAA `#174EA6`.
+  - `vocab` (Xanh lá — `2 ことば`, `5 れんしゅう`, `6 漢字`, `7 まとめ`, `9 じこひょうか`, mục tiêu Can-do): accent `#1E8E3E`, pastel `#EBF7EE`, chữ đậm AAA `#0D5A2A`.
+  - `dialogue` (Vàng hổ phách — `1 かいわ`, `8 ぶんか`): accent `#F29900`, pastel `#FEF7E6`, chữ đậm AAA `#7A4100`.
+  - `alert` (Đỏ san hô — `4 ひょうげんノート`, cảnh báo `※`, audio `♪`): accent `#D93025`, pastel `#FCEEEF`, chữ đậm AAA `#A50E0E`.
+  - `muted` (Xám trung tính — chú thích phụ): accent `#5F6368`, pastel `#F3F4F6`, chữ đậm AAA `#3C4043`.
+- **Banner đầu bài & Tai lề Gemini Gradient (`GRADIENT_GEMINI = #4285F4 → #9B72CB → #D96570`):**
+  - Banner `第n課 | B À I n` dùng nền PNG nhúng phía sau text XML thật với **gradient dọc xanh → tím → hồng ở bên dưới** (đồng bộ tai lề `課 1..8`) kèm dải 4 màu Google (`#4285F4`, `#D93025`, `#F29900`, `#1E8E3E`) ở đáy.
+  - Tiêu đề mục `GT_Section`: giữ nguyên là đoạn văn top-level, số mục + chữ Nhật + tiếng Việt đồng nhất một màu AAA theo vai trò, góc chữ L liền mạch không kẽ hở bằng `gradient_bar` tan trắng bên dưới; **không** dùng viền đáy kế thừa trong style (tuyệt đối không còn 2 line đè nhau).
+- **Thẻ Hán tự không crop & Lưới `十字リーダー` 1:1:** Hàng thẻ cao tối thiểu `1.78 cm` (`KANJI_ROW_CM = 1.78`), chữ mẫu `34 pt` căn giữa không cắt chân nét; lưới luyện viết 6 ô vuông `1.4 × 1.4 cm` (`8.4 × 1.4 cm`) có nét đứt chữ thập `十字リーダー` nhúng PNG thuần stdlib; bảng `compounds` đồng bộ pastel xanh lá.
+- **Tương thích ngược:** `compose.py`, `layout.py` và `qc.py` vẫn nhận diện các fill `LEGACY_*` (`#C8102E`, `#1F5FAD`, `#E3EEF9`, `#F4F8FC`) và các pastel v2.0.
 - Không tạo khoảng cách bằng đoạn rỗng: `layout.apply_layout` (chạy trong `postprocess.save_docx`) xóa đoạn rỗng và tự đặt khoảng đệm quanh bảng. Luôn lưu file qua `save_docx`.
-- Đường kẻ của `GT_LessonTitle` và `GT_Section` thuộc về style; không gọi thêm `_p_border` cho tiêu đề.
 - Chữ Nhật không in nghiêng; chú thích hình dùng `GT_Caption`.
 
 ### Nhấn mạnh theo ngữ nghĩa (`tone`)

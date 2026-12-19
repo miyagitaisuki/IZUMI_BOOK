@@ -1,4 +1,4 @@
-"""Style v2 (Google Gradient, 60/30/10) unit tests."""
+"""Style v2 (Google Gradient Replica + Inter, 60/30/10) unit tests."""
 from __future__ import annotations
 
 from docx.oxml.ns import qn
@@ -24,22 +24,31 @@ def _contrast(fg: str, bg: str = "FFFFFF") -> float:
 
 
 def test_aaa_text_contrast_on_white():
-    for name in ("BLUE_DARK", "RED", "AMBER_DARK", "GREEN_DARK"):
+    for name in ("BLUE_DARK", "RED", "AMBER_DARK", "GREEN_DARK", "GREY"):
         ratio = _contrast(getattr(design, name), "FFFFFF")
         assert ratio >= 7.0, f"{name} ({getattr(design, name)}) contrast {ratio:.2f} < 7.0"
+    for role_name, spec in design.ROLES.items():
+        ratio = _contrast(spec["dark"], "FFFFFF")
+        assert ratio >= 7.0, f"role {role_name} dark ({spec['dark']}) contrast {ratio:.2f} < 7.0"
 
 
-def test_kanji_card_writing_boxes_are_exact_1_to_1_squares():
+def test_inter_modern_vietnamese_font_and_zero_double_line_styles():
+    assert design.FONT_VN == "Inter 18pt"
+    assert "border" not in design.STYLE_SPECS["GT_LessonTitle"][-1]
+    assert "border" not in design.STYLE_SPECS["GT_Section"][-1]
+
+
+def test_kanji_card_has_zero_crop_row_and_exact_1_to_1_tracing_grid():
     gb.reset_state()
     doc = gb.setup_document()
     t = gk.kanji_entry(doc, "学", "HỌC", "ガク", "まな・ぶ", [("学校{がっこう}", "がっこう", "trường học")])
-    expected_dxa = round(design.KANJI_BOX_CM * 567)
+    expected_dxa = round(design.KANJI_ROW_CM * 567)
     tr_height = t.rows[0]._tr.find(f"{qn('w:trPr')}/{qn('w:trHeight')}")
     assert tr_height is not None
-    assert tr_height.get(qn("w:hRule")) == "exact"
+    assert tr_height.get(qn("w:hRule")) == "atLeast"
     assert int(tr_height.get(qn("w:val"))) == expected_dxa
-    assert list(design.COLUMNS_KANJI_CARD[2:]) == [design.KANJI_BOX_CM] * 6
     assert round(sum(design.COLUMNS_KANJI_CARD), 2) == design.CONTENT_W
+    assert "KanjiTrace 学" in t._tbl.xml
 
 
 def test_gemini_gradient_present_in_banner_section_and_thumb_tab():
@@ -51,6 +60,7 @@ def test_gemini_gradient_present_in_banner_section_and_thumb_tab():
 
     body_xml = doc.element.body.xml
     hdr_xml = sec.header._element.xml
+    assert "BannerBg 1" in body_xml
     assert body_xml.count("GradientRule ") >= 2
     assert "<a:gradFill" in hdr_xml
     for stop in design.GRADIENT_GEMINI:
@@ -61,11 +71,11 @@ def test_boxes_use_semantic_pastel_washes():
     gb.reset_state()
     doc = gb.setup_document()
     fills = []
-    for kind in ("pattern", "note", "culture"):
+    for kind in ("pattern", "note", "culture", "vocab"):
         cell = gb.box(doc, kind=kind)
         shd = cell._tc.find(f"{qn('w:tcPr')}/{qn('w:shd')}")
         fills.append(shd.get(qn("w:fill")))
-    assert fills == [design.BLUE_LIGHT, design.AMBER_WASH, design.GREEN_WASH]
+    assert fills == [design.BLUE_LIGHT, design.RED_WASH, design.AMBER_WASH, design.GREEN_WASH]
 
 
 def test_compose_classify_table_accepts_both_legacy_and_v2_fills():
@@ -74,5 +84,6 @@ def test_compose_classify_table_accepts_both_legacy_and_v2_fills():
 
     assert classify_table({"rows": [[cell("第1課", design.LEGACY_RED), cell("BÀI 1", design.LEGACY_BLUE)]]}) == "banner"
     assert classify_table({"rows": [[cell("第1課", design.RED), cell("BÀI 1", design.BLUE_DARK)]]}) == "banner"
+    assert classify_table({"rows": [[cell("第1課", None), cell("B À I  1", None)]]}) == "banner"
     assert classify_table({"rows": [[cell("本", design.LEGACY_BLUE_LIGHT), cell("BẢN")]]}) == "kanji"
     assert classify_table({"rows": [[cell("本", design.GREEN_WASH), cell("BẢN")]]}) == "kanji"

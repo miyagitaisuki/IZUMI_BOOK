@@ -11,19 +11,17 @@ from pathlib import Path
 from .design import (
     BLUE,
     BLUE_DARK,
-    BLUE_LIGHT,
-    GREEN_WASH,
     LEGACY_BLUE,
-    LEGACY_BLUE_LIGHT,
     LEGACY_RED,
     RED,
+    ROLE_PASTELS,
 )
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = f"{{{W_NS}}}"
 _BANNER_LEFT = {RED, LEGACY_RED}
 _BANNER_RIGHT = {BLUE, BLUE_DARK, LEGACY_BLUE}
-_HEADER_FILLS = {BLUE_LIGHT, GREEN_WASH, LEGACY_BLUE_LIGHT}
+_HEADER_FILLS = ROLE_PASTELS
 
 BANNED_LINGUISTIC_TERMS = (
     "主語",
@@ -36,9 +34,6 @@ BANNED_LINGUISTIC_TERMS = (
     "話し手",
 )
 
-# Any Japanese character followed by a brace: also catches kana{...}, empty and unclosed readings.
-# The other branches: a kana reading after any other character (digit, letter, %, rare kanji), after a space,
-# or in full-width braces. A choice such as {は・が} on its own is not a reading.
 _JP = "ぁ-ヿ一-龯々〆ヶ"
 _KANA = "ぁ-ゖァ-ヺ"
 _UNPARSED_RUBY_RE = re.compile(
@@ -89,6 +84,23 @@ def _fills(row: ET.Element) -> list[str | None]:
     return out
 
 
+def _is_banner_table(el: ET.Element) -> bool:
+    if el.tag != f"{W}tbl":
+        return False
+    trs = el.findall(f"{W}tr")
+    if len(trs) != 1:
+        return False
+    fl = _fills(trs[0])
+    if len(fl) != 2:
+        return False
+    if fl[0] in _BANNER_LEFT and fl[1] in _BANNER_RIGHT:
+        return True
+    return any(
+        node.tag.endswith("}docPr") and (node.get("name") or "").startswith("BannerBg ")
+        for node in trs[0].iter()
+    )
+
+
 def audit_structure(doc_root: ET.Element, names: dict[str, str], stats: dict[str, int]) -> tuple[list[str], list[str]]:
     """Publishing checks: will Word open it, is there a visible hierarchy, is the rhythm clean?"""
     errors: list[str] = []
@@ -114,15 +126,7 @@ def audit_structure(doc_root: ET.Element, names: dict[str, str], stats: dict[str
     stats["section_headings"] = styles.count("GT_Section")
     stats["lesson_titles"] = styles.count("GT_LessonTitle")
 
-    banners = [
-        i
-        for i, b in enumerate(blocks)
-        if b.tag == f"{W}tbl"
-        and len(b.findall(f"{W}tr")) == 1
-        and len(fl := _fills(b.find(f"{W}tr"))) == 2
-        and fl[0] in _BANNER_LEFT
-        and fl[1] in _BANNER_RIGHT
-    ]
+    banners = [i for i, b in enumerate(blocks) if _is_banner_table(b)]
     stats["lesson_banners"] = len(banners)
     if banners and not stats["section_headings"]:
         errors.append("Flat hierarchy: lessons found but no GT_Section heading (style names lost?)")
@@ -250,7 +254,6 @@ def audit_docx(
             if term in full_text:
                 errors.append(f"Banned linguistic meta-term found: {term}")
 
-        # Check zero-padding regression (all 4 margins == 0 on non-kanji-box tables)
         zero_mar_cells = 0
         for tc in doc_root.iter(f"{W}tc"):
             tc_pr = tc.find(f"{W}tcPr")
@@ -261,7 +264,6 @@ def audit_docx(
                 continue
             vals = [e.get(f"{W}w") for e in tc_mar]
             if vals and all(v == "0" for v in vals):
-                # Kanji write boxes intentionally use (0,0,0,0) with empty text
                 cell_txt = _collect_visible_text(tc).strip()
                 if cell_txt:
                     zero_mar_cells += 1
@@ -278,7 +280,7 @@ def audit_docx(
                 thumb_tabs += 1
         stats["thumb_tab_headers"] = thumb_tabs
         if expect_thumb_tabs and thumb_tabs == 0:
-            errors.append("No red ThumbTab headers found")
+            errors.append("No ThumbTab headers found")
 
         footer_texts = [
             _collect_visible_text(ET.fromstring(zf.read(ff))) for ff in footer_files
@@ -289,9 +291,8 @@ def audit_docx(
 
         # 5. Bracket dialogue anti-pattern
         if _BRACKET_SPEAKER_RE.search(full_text):
-            # Only warn if used as dialogue line prefix like 【ミン】
             for m in _BRACKET_SPEAKER_RE.findall(full_text):
-                if m in ("【ミン】", "【ゆい】", "【ジョン】", "【リー】"):
+                if m in ("【ミン】", "【ゆい】", "【ジョン】", "【リー】", "【いずみ】", "【はな】", "【ふみ】", "【なぎ】"):
                     warnings.append(f"Possible bracket dialogue anti-pattern: {m}")
 
     passed = len(errors) == 0 and len(warnings) == 0

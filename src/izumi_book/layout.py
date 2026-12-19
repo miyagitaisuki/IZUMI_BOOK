@@ -21,14 +21,20 @@ from .design import (
     GAP_AFTER_TABLE,
     GAP_BEFORE_TABLE,
     GAP_LINKED,
+    GREEN_WASH,
     HEADING_STYLES,
+    LEGACY_BLUE_LIGHT,
     PLACEHOLDER_FILL,
+    ROLE_PASTELS,
     WRITE_ROW_CM,
 )
 
 SPACER_STYLE = "GT_Spacer"
 KEEP_TOGETHER_MAX_ROWS = 6
 LEAD_IN_MAX_CHARS = 120  # a short line right before a table or right after a section title introduces it
+
+_PATTERN_FILLS = frozenset({BLUE_LIGHT, "E8F0FE", LEGACY_BLUE_LIGHT})
+_KANJI_FILLS = frozenset({GREEN_WASH, "E6F4EA", BLUE_LIGHT, "E8F0FE", LEGACY_BLUE_LIGHT})
 
 _TCPR = ("cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar",
          "textDirection", "tcFitText", "vAlign", "hideMark")
@@ -116,7 +122,7 @@ def has_header_row(tbl) -> bool:
         return False
     cells = rows[0].findall(qn("w:tc"))
     labelled = [f for f, tc in zip(_fills(rows[0]), cells) if _text(tc).strip()]
-    return len(cells) > 1 and bool(labelled) and all(f == BLUE_LIGHT for f in labelled)
+    return len(cells) > 1 and bool(labelled) and all(f in ROLE_PASTELS for f in labelled)
 
 
 def is_kanji_card(tbl) -> bool:
@@ -124,14 +130,17 @@ def is_kanji_card(tbl) -> bool:
     if len(rows) != 1:
         return False
     cells = rows[0].findall(qn("w:tc"))
-    if len(cells) < 2 or _fills(rows[0])[0] != BLUE_LIGHT:
+    if len(cells) < 2 or _fills(rows[0])[0] not in _KANJI_FILLS:
         return False
     return len(_base_text(cells[0]).strip()) == 1
 
 
 def is_pattern_box(tbl) -> bool:
     rows = _rows(tbl)
-    return len(rows) == 1 and _fills(rows[0]) == [BLUE_LIGHT]
+    if len(rows) != 1:
+        return False
+    fl = _fills(rows[0])
+    return len(fl) == 1 and fl[0] in _PATTERN_FILLS
 
 
 def is_placeholder(tbl) -> bool:
