@@ -5,7 +5,7 @@ Quy chuẩn gốc vẫn là [`STYLE_GUIDE.md`](./STYLE_GUIDE.md) (trình bày, 1
 
 ## 0. Thứ tự đọc & bốn luật sắt
 
-Đọc trước khi làm: `AGENTS.md` → `GEMINI.md` → `STYLE_GUIDE.md` → `WORKFLOW_AND_QC.md` → tài liệu này.
+Đọc trước khi làm: `AGENTS.md` → `GEMINI.md` → `STYLE_GUIDE.md` → `WORKFLOW_AND_QC.md` → tài liệu này. Khi nâng cấp sách cũ → mới, đọc thêm [`CONTENT_MODERNIZATION_PLAYBOOK.md`](./CONTENT_MODERNIZATION_PLAYBOOK.md).
 
 1. **Chỉ báo PASS khi đã chạy thật.** Luôn kèm lệnh + exit code thật; không suy kết luận từ output bị cắt (`| tail`, `| head`).
 2. **Không làm yếu cổng kiểm.** Cấm sửa test cho xanh, cấm `check=False` để che furigana thiếu, cấm sửa `.github/workflows/*.yml` hoặc `scripts/check_public_guardrails.py` khi chưa được thầy duyệt.
