@@ -182,11 +182,15 @@ def raw_ruby_in_docx(docx_path: str | Path) -> list[str]:
 
 
 def lesson_count_issues(contract: dict) -> list[str]:
-    """The standard of 4 can-do goals and 5 kanji a lesson. The schema accepts other counts (books 2 and 4)."""
-    return [f"lesson {contract['lesson_no']}: {len(contract[key])} {label}, the standard is {standard}"
-            for key, label, standard in (("can_do_goals", "can-do goals", GOALS_PER_LESSON),
-                                         ("kanji", "kanji", KANJI_PER_LESSON))
-            if len(contract[key]) != standard]
+    """Standard: exactly 4 can-do goals and at most 5 kanji per lesson (ceiling)."""
+    issues: list[str] = []
+    goal_count = len(contract["can_do_goals"])
+    if goal_count != GOALS_PER_LESSON:
+        issues.append(f"lesson {contract['lesson_no']}: {goal_count} can-do goals, the standard is {GOALS_PER_LESSON}")
+    kanji_count = len(contract["kanji"])
+    if kanji_count > KANJI_PER_LESSON:
+        issues.append(f"lesson {contract['lesson_no']}: {kanji_count} kanji, the ceiling is {KANJI_PER_LESSON}")
+    return issues
 
 
 def audit_docx(

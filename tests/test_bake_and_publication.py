@@ -172,12 +172,25 @@ def test_bake_refuses_broken_lessons(change, message):
 
 def test_kanji_accumulate_over_lessons_and_books():
     book = bake_book(lessons(), prior_kanji="山川").book
-    assert (book["kanji"]["total"], book["kanji"]["series_target"]) == (12, 780)
+    assert (book["kanji"]["total"], book["kanji"]["series_target"]) == (12, 640)
     assert "".join(k["char"] for k in book["kanji"]["taught"]) == "日本人学生月火水木金"
     assert book["kanji"]["taught"][0]["no"] == 3
     repeated = bake_book(lessons(), prior_kanji="月")
     assert repeated.book["kanji"]["total"] == 10
     assert any("月" in w for w in repeated.warnings)
+
+
+def test_lesson_count_issues_treats_kanji_as_ceiling():
+    from izumi_book.qc import lesson_count_issues
+
+    c = lessons()[0]
+    c["kanji"] = c["kanji"][:3]  # under the <= 5 ceiling
+    assert lesson_count_issues(c) == []
+    c["kanji"] = c["kanji"] + c["kanji"][:3]  # 6 kanji exceeds ceiling
+    assert any("6 kanji" in msg and "ceiling is 5" in msg for msg in lesson_count_issues(c))
+    c["kanji"] = c["kanji"][:5]
+    c["can_do_goals"] = c["can_do_goals"][:3]  # can-do remains exact == 4
+    assert any("3 can-do goals" in msg and "standard is 4" in msg for msg in lesson_count_issues(c))
 
 
 def test_appendix_is_collected_from_the_lessons():
@@ -656,7 +669,8 @@ def test_preflight_passes_the_sample():
 def test_goal_and_kanji_counts_warn_by_default_and_fail_when_strict():
     c = baked()
     c[0]["can_do_goals"].pop()
-    c[1]["kanji"].pop()
+    extra = {**c[1]["kanji"][0], "stable_id": "KANJI_U5C71", "char": "山"}
+    c[1]["kanji"].append(extra)  # 6 kanji exceeds the <= 5 ceiling
     relaxed, strict = run_preflight(c), run_preflight(c, strict=True)
     assert (relaxed.passed, relaxed.errors, len(relaxed.warnings)) == (True, [], 2)
     assert (strict.passed, strict.errors, strict.warnings) == (False, relaxed.warnings, [])
@@ -752,7 +766,8 @@ def test_cli_bake_publish_preflight(tmp_path, capsys):
     assert main(["preflight", book, "--publication", publication, "--docx", str(docx), "--strict"]) == 0
 
     data = json.loads(Path(book).read_text(encoding="utf-8"))
-    data["lessons"][0]["kanji"].pop()
+    extra = {**data["lessons"][0]["kanji"][0], "stable_id": "KANJI_U5C71", "char": "山"}
+    data["lessons"][0]["kanji"].append(extra)  # 6 kanji exceeds the <= 5 ceiling
     Path(book).write_text(json.dumps(data), encoding="utf-8")
     capsys.readouterr()
     assert main(["preflight", book]) == 0

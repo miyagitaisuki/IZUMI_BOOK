@@ -30,7 +30,7 @@ from .contracts import validate_lesson_contract
 
 BAKE_FORMAT = "1.0"
 REGISTRY_FORMAT = 1
-KANJI_TARGET = 780  # whole 21-booklet series (docs/CURRICULUM_21_BOOKS.md)
+KANJI_TARGET = 640  # whole 21-booklet series (OpenJLPT N5=84, N4=169, N3=387; docs/CURRICULUM_21_BOOKS.md)
 
 # At or above SAME an unlabelled item is the old one with its wording fixed; between the two
 # thresholds only the author can tell.

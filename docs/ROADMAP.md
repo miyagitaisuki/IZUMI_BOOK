@@ -1,6 +1,6 @@
 # LỘ TRÌNH DÀI HẠN — IZUMI BOOK (N5 → N4 → N3)
 
-**Quy mô toàn khóa:** **21 cuốn** × **8 bài học/cuốn** = **168 bài học** (90 phút/bài) · **780 chữ Hán độc lập**.
+**Quy mô toàn khóa:** **21 cuốn** × **8 bài học/cuốn** = **168 bài học** (90 phút/bài) · **640 chữ Hán độc lập** (OpenJLPT N5=84, N4=169, N3=387; trần `≤ 5 chữ/bài`).
 **Thương hiệu thống nhất:** `IZUMI BOOK · Giáo trình Tiếng Nhật Hiện đại`.
 **Chiến lược triển khai:** **Cuốn chiếu trọn gói theo cấp độ (Vertical Wave-by-Wave: N5 → N4 → N3)** — mỗi cấp độ hoàn thiện đủ 4 trụ cột: **(1) Giáo trình DOCX/PDF chuẩn 14 điểm**, **(2) Audio AivisSpeech + QR**, **(3) Tranh minh họa đồng bộ**, và **(4) Đề kiểm tra QBank + Video Studio**.
 
@@ -33,8 +33,8 @@ flowchart LR
 
 ---
 
-## Wave 2 — Trọn gói JLPT N4 (Cuốn 7 – Cuốn 12 · 48 Bài học · Tích lũy 420 Kanji)
-- **Mục tiêu học thuật:** Hoàn tất kiến thức JLPT N4 theo khung đã chốt; tích lũy 420 chữ Hán độc lập (sau khi nhận phần N4 tái phân bổ từ Cuốn 6).
+## Wave 2 — Trọn gói JLPT N4 (Cuốn 7 – Cuốn 12 · 48 Bài học · Tích lũy 253 Kanji)
+- **Mục tiêu học thuật:** Hoàn tất kiến thức JLPT N4 theo khung đã chốt; tích lũy **253** chữ Hán độc lập (+169 N4 theo OpenJLPT, nhận 31 chữ N4 tái phân bổ từ Cuốn 6).
 - **Hạng mục công việc:**
   1. **Sách & Code (Pha B):** Mode B số hóa Cuốn 7–8 từ DOCX (`codify_docx.py`); Mode C refactor Cuốn 9–12 sang `compose_booklet` và sửa triệt để tồn đọng (`cell_margins` truyền float ở Cuốn 10, bảng tự đánh giá 2 cột, thiếu 5 thẻ Kanji ở Cuốn 11–12, xóa `check=False`, đổi footer sang `IZUMI BOOK`); nhận phần N4 dời từ Cuốn 6 và đối chiếu nguồn N4.
   2. **Audio, Tranh & QBank:** Sinh trọn bộ Audio AivisSpeech QR, tranh minh họa, nạp `qbank_chapter_scope.json` cho Cuốn 7–12 vào `demix`/`QBank`.
@@ -43,13 +43,13 @@ flowchart LR
 
 ---
 
-## Wave 3 — Trọn gói JLPT N3 (Cuốn 13 – Cuốn 21 · 72 Bài học · Tích lũy 780 Kanji)
-- **Mục tiêu học thuật:** Đạt chuẩn JLPT N3 với 72 bài học chuyên biệt và +360 chữ Hán N3.
+## Wave 3 — Trọn gói JLPT N3 (Cuốn 13 – Cuốn 21 · 72 Bài học · Tích lũy 640 Kanji)
+- **Mục tiêu học thuật:** Đạt chuẩn JLPT N3 với 72 bài học chuyên biệt và **+387** chữ Hán N3 (nhận 7 chữ N3 từ Cuốn 6).
 - **Hạng mục công việc:**
   1. **Nguồn học liệu (Pha C — Mode D):** Lập Source Index/Digest/Crosswalk và bổ sung đủ tài liệu nguồn N3 còn thiếu vào `sources/n3/` (hiện mới có file OCR *Mimikara 880*) theo [`MULTI_SOURCE_CURRICULUM_PLAN.md`](./MULTI_SOURCE_CURRICULUM_PLAN.md); viết mới 100% câu chữ.
   2. **Engine N3 (`n3_builder.py`):** Triển khai cấu trúc 9 mục chuyên biệt N3 (Văn bản ngữ cảnh + Hội thoại, Từ vựng + Collocations + Onomatopoeia, Ngữ pháp gắn nhãn văn phong, Phân biệt `使い分け`, Bài tập dấu sao `★` & Cloze, Kanji + Từ đồng âm + Chiến thuật đọc hiểu, Quét thông tin & Thảo luận, Văn hóa xã hội, Tự đánh giá).
   3. **Sản xuất theo lô:** Biên soạn & QC Cuốn 13–15 → 16–18 → 19–21 kèm Audio AivisSpeech, Tranh IMEJI, QBank N3 và `IZUMI_STUDIO_RUST`; mỗi lô có teacher edition + **workbook N3 luyện thi thực chiến** (nặng hơn N4).
-- **Tiêu chí hoàn thành Wave 3:** Đủ 21 cuốn hoàn chỉnh, tổng 780 chữ Hán không trùng lặp, QC `0` warnings.
+- **Tiêu chí hoàn thành Wave 3:** Đủ 21 cuốn hoàn chỉnh, tổng **640** chữ Hán không trùng lặp (OpenJLPT N5–N3), QC `0` warnings.
 
 ---
 
@@ -64,7 +64,7 @@ flowchart LR
 | Hạng mục | Thực trạng hiện tại | Hướng xử lý |
 | :--- | :--- | :--- |
 | Script `.py` Cuốn 7–8 | Chỉ có DOCX trong `dist/`, thiếu mã nguồn `.py` | Pha B Mode B: số hóa từ DOCX bằng `codify_docx.py` |
-| Tái phân bổ Cuốn 6–12 (N5/N4) | Đã chốt: chuyển 44 chữ N4 của b06 → 7–12; bù phần N5 cho b06 | Lập KB crosswalk (Pha 0) trình thầy duyệt trước khi sửa nội dung |
+| Tái phân bổ Cuốn 6–12 (N5/N4) | Đã chốt: tách 42 chữ lẫn của b06 (31 N4 → 7–12, 7 N3 → 13–21, 3 ngoài khung, giữ 1 N5); mốc OpenJLPT 84/253/640 | KB v1 đã dựng (PR #15); thực hiện b06 ở Pha A, b07–b12 ở Pha B |
 | Ngân sách giờ N4/N3 | Đã chốt: giữ 72h lớp N4, 108h lớp N3; phần chênh bù bằng tự học + bài tập | Thêm **workbook luyện thi thực chiến** + teacher edition ([plan](./MULTI_SOURCE_CURRICULUM_PLAN.md) §8) |
 | Nguồn học liệu N3 | Mới có 1/6 file (*Mimikara 880*); thiếu 5/6 nguồn còn lại | Bổ sung vào `sources/n3/` trước khi khởi động Wave 3 |
 | Lỗi định dạng Cuốn 9–12 | Cuốn 9 thiếu vài furigana; Cuốn 10–12 thiếu `syllabus.py` chuẩn & có lỗi `cell_margins` | Sửa dứt điểm trong Wave 2, kiểm chứng bằng `izumi-book qc` |

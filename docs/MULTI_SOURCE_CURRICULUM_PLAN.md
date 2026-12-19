@@ -1,8 +1,8 @@
 # KẾ HOẠCH 21 CUỐN TỪ NHIỀU NGUỒN THAM KHẢO — MULTI-SOURCE CURRICULUM PLAN
 
-**Ngày lập:** 2026-12-19 · **Cập nhật:** 2026-12-19 (chốt bổ sung của thầy) · **Đối tượng:** mọi AI agent (Nagi, Izumi, Aoi, Claude) và người biên soạn `IZUMI_BOOK`.
+**Ngày lập:** 2026-12-19 · **Cập nhật:** 2026-12-19 (đồng bộ sau Pha 0 MVP — PR #15) · **Đối tượng:** mọi AI agent (Nagi, Izumi, Aoi, Claude) và người biên soạn `IZUMI_BOOK`.
 **Yêu cầu gốc:** tham khảo nhiều nguồn giáo trình; vừa đập vừa sửa theo kiến trúc nhà cho dễ hiểu; tới giai đoạn tạo mới giáo trình chưa có thì chuyển hẳn sang tham khảo giáo trình mới; **Cuốn 1–6 = N5, Cuốn 7–12 = N4, Cuốn 13–21 = N3**; tích hợp quy trình test của repo.
-**Chốt bổ sung (2026-12-19):** (1) **XÁC NHẬN** chuyển 44 chữ Hán N4 của Cuốn 6 sang Cuốn 7–12; (2) N4 72h là giờ lớp — phần tự học/bài tập làm thêm bù vào, N3 tương tự, và thêm bài tập luyện thi thực chiến trong **workbook**; (3) bổ sung nhiều nguồn tham khảo theo danh mục đề xuất §9, rút toàn bộ tri thức → đánh số → so trùng → ghép & phân bổ (§10); (4) mỗi cuốn có 3 sản phẩm: **textbook · teacher edition · workbook** (§8).
+**Chốt bổ sung (2026-12-19):** (1) **XÁC NHẬN** tách phần N4/N3/ngoài khung của Cuốn 6 khỏi N5 (đối chiếu `BOOK_TAUGHT_KANJI[6]` thực tế có **42 chữ lẫn**: 31 N4 · 7 N3 · 3 ngoài N5–N3 `林, 森, 池` · 1 N5 `人` — thay ước lượng cũ 44); (2) N4 72h là giờ lớp (N3 108h) — phần tự học/bài tập làm thêm bù vào, và thêm bài tập luyện thi thực chiến trong **workbook**; (3) chốt nguồn mở CC §9, **OpenJLPT** làm chuẩn mốc chữ Hán (**84 / 253 / 640**, `≤ 5 chữ/bài` là **mức trần**), dựng **KB v1 MVP** (PR #15); (4) chọn **Validator Phương án A** (`source_map` + `curriculum_map`, advisory trước, `--strict` ở Pha A); (5) mỗi cuốn có 3 sản phẩm: **textbook · teacher edition · workbook** (§8).
 **Liên quan:** [`CONTENT_MODERNIZATION_PLAYBOOK.md`](./CONTENT_MODERNIZATION_PLAYBOOK.md), [`QC_GUIDE_FOR_AI.md`](./QC_GUIDE_FOR_AI.md), [`WORKFLOW_AND_QC.md`](./WORKFLOW_AND_QC.md), [`STYLE_GUIDE.md`](./STYLE_GUIDE.md), [`VERSIONING_AND_ERRATA.md`](./VERSIONING_AND_ERRATA.md), [`ROADMAP.md`](./ROADMAP.md), [`CURRICULUM_21_BOOKS.md`](./CURRICULUM_21_BOOKS.md).
 
 ## 0. Tóm tắt điều hành
@@ -11,9 +11,9 @@
 2. **Không lấy thẳng nguồn ngoài vào sách.** Mọi nguồn đi qua 3 lớp LOCAL: *Source Index* → *Source Digest* → *Crosswalk/Spine*, rồi qua **Kho tri thức KB** (§10) mới vào **Lesson Contract v1** và kiến trúc nhà (`compose`/`layout`/`design`).
 3. **Viết mới 100% câu chữ.** Nguồn ngoài chỉ dùng để chọn phạm vi, thứ tự, độ khó; nguồn CC giữ attribution/licence; sách bản quyền chỉ đọc cục bộ (R05).
 4. **Bốn chế độ chuyển đổi:** A giữ + sửa (b02–b06), B số hóa từ DOCX (b07–b08, b01), C refactor script cũ (b09–b12), D viết mới từ nguồn mới (b13–b21).
-5. **Mỗi cuốn qua 6 bộ kiểm + 3 pass QA**; thêm 2 validator đề xuất (curriculum_map, source_map — §11, chờ thầy chọn); test `cli status` cho bảng cấp đã thêm (131 ca).
-6. **Đã chốt:** chuyển 44 chữ N4 của Cuốn 6 sang 7–12; N4/N3 giữ 72h lớp + tự học/bài tập làm thêm; workbook có bài luyện thi thực chiến; teacher edition & workbook là sản phẩm chính thức.
-7. **Còn phải chốt:** xử lý lệch số liệu chữ Hán hiện có (mục §5.3), chọn danh mục nguồn (§9), chọn phương án validator (§11).
+5. **Mỗi cuốn qua 6 bộ kiểm + 3 pass QA**; đã thêm 2 validator **Phương án A** (`source_map` + `curriculum_map`, §11 — xong MVP ở PR #15); test `cli status` cho bảng cấp đã thêm.
+6. **Đã chốt (đồng bộ sau PR #15):** tách **42 chữ lẫn** của Cuốn 6 (31 N4, 7 N3, 3 ngoài khung, giữ 1 N5); mốc kanji **OpenJLPT** (`N5=84 · N4=+169 · N3=+387 → 640`, trần `≤ 5 chữ/bài`); danh mục nguồn mở CC §9; validator Phương án A (§11); N4/N3 giữ 72h/108h lớp + tự học/workbook; teacher edition & workbook là sản phẩm chính thức.
+7. **Pha 0 MVP đã xong (PR #15):** KB v1 cục bộ `640 kanji / 2.963 vocab / 280 grammar / 618 duplicates / 1 conflict`; chuẩn bị bước vào **Pha A (N5 Cuốn 1–6)**; các mở rộng (`KANJIDIC2+JMdict`, `Kanji alive`, fuzzy dedupe, `EXP/CD/TOP/EXF`, `workbook_contract.v1`) hoãn sang **Pha B (N4)**.
 
 ## 1. Đối chiếu hiện trạng repo ↔ mục tiêu mới (kiểm 2026-12-19)
 
@@ -22,7 +22,7 @@
 | Ranh giới cấp | Tài liệu + `cli.py` đã cập nhật | **1–6 N5 / 7–12 N4 / 13–21 N3** | Nội dung Cuốn 6–12 phải rà lại (§5) |
 | Cuốn 1 | `build_B1.py` + `syllabus_b01.py` (legacy) | N5 | Mode B/legacy: đưa về chuẩn nhà, audit 5 lăng kính, Audio/QBank |
 | Cuốn 2–6 | `booklet{N}_data.json` + `build_booklet{N}.py`; `dist/b01..b06` có DOCX/PDF; Sổ Cái ghi phiên Nagi rebuild 6/6 0 warning QC PASS (re-verify khi làm) | N5 | Mode A: audit 5 lăng kính, đối chiếu nguồn, sửa, build lại 0/0 |
-| Cuốn 6 | Đang mang đầu nội dung N4: `BOOK_TAUGHT_KANJI[6]` có 42–44 chữ (ví dụ 特/別/便/利/映/画/音/楽/写/真/旅/世/界…) | **N5 — đã chốt tái phân bổ** | **Chuyển 44 chữ N4 sang 7–12**, bù phần N5 còn thiếu cho b06 theo KB (§10) |
+| Cuốn 6 | Đang mang nội dung lẫn cấp: `BOOK_TAUGHT_KANJI[6]` thực tế có **42 chữ** (31 N4 · 7 N3 · 3 ngoài N5–N3 `林, 森, 池` · 1 N5 `人`) | **N5 — đã chốt tái phân bổ** | **Tách 42 chữ lẫn** (N4→7–12, N3→13–21, ngoài khung ra phụ lục), bù N5 theo KB (§10) |
 | Cuốn 7–8 | Chỉ có DOCX trong `dist/b07/Giao_trinh_Cuon7.docx`, `dist/b08/800.docx`; `booklets/b07,b08` trống | N4 | Mode B: `codify_docx.py` từ DOCX → JSON + builder → audit/sửa; nhận phần N4 từ b06 |
 | Cuốn 9–12 | Có script cũ (`booklet9_data.py`…`booklet12_data.py`, builder cũ); tồn đọng: `cell_margins` float, thiếu 5 thẻ Kanji b11–b12, footer cũ, bảng tự đánh giá 2 cột, `check=False`, `【Tên】`, thuật ngữ cấm | N4 | Mode C: refactor sang `compose_booklet`, giữ nội dung tốt, sửa lỗi gốc |
 | Cuốn 13–21 | `booklets/b13..b21` trống, chưa có `n3_builder.py`; `sources/n3/` chỉ có 1 file (`ocr_880_TU_VUNG_MIMIKARA_N3_BAN_DAY_DU_1_36.docx`) | N3 | Mode D: bổ sung nguồn → KB → crosswalk → viết mới 9 mục N3 |
@@ -98,13 +98,12 @@ Tất cả sản phẩm R0–R3 nằm **LOCAL** (`sources/`, `booklets/`, scratc
 
 ### 5.3. Đã chốt & điều còn phải xử lý
 
-1. **ĐÃ CHỐT — Cuốn 6:** chuyển 44 chữ Hán N4 (`BOOK_TAUGHT_KANJI[6]`) sang Cuốn 7–12; bổ sung phần N5 còn thiếu cho b06 theo KB; ghi biên bản tái phân bổ khi trình thầy duyệt Pha 0.
+1. **ĐÃ CHỐT — Cuốn 6:** đối chiếu `BOOK_TAUGHT_KANJI[6]` trong `scripts/codify_docx.py:230` thực tế có **42 chữ lẫn**: **31 N4 · 7 N3 · 3 ngoài N5–N3 (`林, 森, 池`) · 1 N5 (`人`)** (thay ước lượng cũ 44). Khi làm Pha A: chuyển N4 sang 7–12, N3 sang 13–21, tách 3 chữ ngoài khung, giữ 1 chữ N5 và bù phần N5 còn thiếu cho b06 theo KB. (Tổng raw `BOOK_TAUGHT_KANJI` cũ `{1:0, 2:18, 3:81, 4:162, 5:40, 6:42}` = 343 raw / 290 unique do 53 chữ trùng xuyên cuốn.)
 2. **ĐÃ CHỐT — Ngân sách giờ:** giữ 8 bài × 90′ (N5 72h, N4 72h, N3 108h giờ lớp). Phần chênh so với chuẩn quốc tế được bù bằng **tự học + bài tập làm thêm + workbook luyện thi thực chiến** (N4/N3 nặng hơn). Không dồn giờ lớp.
-3. **CẦN CHỐT Ở PHA 0 — lệch số liệu chữ Hán:**
-   - `BOOK_TAUGHT_KANJI` hiện cộng dồn 18+81+162+40+42 = **343 chữ tới C6**, không khớp biểu đồ cũ (180 tại C6).
-   - Danh mục JLPT cộng đồng (OpenJLPT): N5 **84**, N4 +169, N3 +387 → N5–N3 = **640 chữ** (orme-jp: 80 / 166 / 372 → 618 chữ), ít hơn con số 780 của kế hoạch cũ; trần nhà 5 chữ Hán × 168 bài = 840.
-   - Cần chốt: (a) mốc chữ Hán từng cấp lấy theo danh mục JLPT cộng đồng hay giữ mốc cũ; (b) "5 chữ Hán mới/bài" áp dụng cho mọi bài hay là mức trần (cho phép bài ôn/kana có ít hơn, và có dạy kanji bổ trợ ngoài JLPT không).
-   - Đề xuất của em: lấy OpenJLPT + JMdict/KANJIDIC2 làm danh mục chuẩn, chốt lại Scope Matrix ở Pha 0 trình thầy.
+3. **ĐÃ CHỐT (2026-12-19) — Mốc chữ Hán & quy tắc `≤ 5`:**
+   - **Mốc chuẩn:** **OpenJLPT** (`N5 = 84 · N4 = +169 · N3 = +387 → 640 chữ`), đồng bộ vào `KANJI_TARGET = 640` trong `src/izumi_book/bake.py`, `CURRICULUM_21_BOOKS.md`, `ROADMAP.md` và `README.md`.
+   - **Trần mỗi bài:** `≤ 5 chữ Hán mới/bài` là **mức trần** (cho phép bài ôn/kana ít hơn 5); đồng bộ vào `lesson_count_issues` (`src/izumi_book/qc.py`) và `scripts/validate_curriculum_map.py`.
+   - **Xung đột cấp duy nhất trong KB v1:** `無` (`KNJ-0386`) — `openjlpt = N5` vs `orme-jp-jlpt-kanji = N3` → giữ theo **OpenJLPT (`N5`)** và ghi nhận trong `conflicts.csv` để rà lại ở Pha A.
 
 ## 6. Tích hợp quy trình test của chúng ta vào từng bước
 
@@ -112,7 +111,7 @@ Tất cả sản phẩm R0–R3 nằm **LOCAL** (`sources/`, `booklets/`, scratc
 | :--- | :--- | :--- |
 | R0 Source Index | `python scripts/check_public_guardrails.py` + tự kiểm licence | PASS 0 vi phạm; không có file lạ trong `git ls-files` |
 | R1–R2 Digest/Crosswalk | Checklist 5 lăng kính; crosswalk 2 người chấm độc lập; lưu tỉ lệ đồng thuận | Mọi ô Well/Partial/Not + 2 bản chấm + biên bản consensus |
-| R3 Spine map / KB | Validator `curriculum_map` + `source_map` (đề xuất §11 — chờ thầy chọn) + duyệt tay | 0 lỗi cấu trúc map; 100% item có nguồn; không trùng/không dùng trước khi dạy |
+| R3 Spine map / KB | Validator `source_map` + `curriculum_map` (Phương án A — §11, xong MVP PR #15) + duyệt tay | 0 lỗi cấu trúc map; 100% item có nguồn; không trùng/không dùng trước khi dạy |
 | R4 Viết dữ liệu | `python -m pytest -q tests/test_contracts.py`; `python -m izumi_book export-contract <bài> --out-dir <dir>`; `python -m pytest -q tests/test_characters.py` | Schema pass; đủ 3 JSON; `tone` hợp lệ; `audio_engine = aivis`; 4 nhân vật IMEJI |
 | R4–R5 Build & QC DOCX | `python booklets/bNN/build_booklet{N}.py`; `python -m izumi_book qc <docx> --require-brand "IZUMI BOOK"` | 0 builder warnings + `qc` 0 lỗi / 0 cảnh báo (gồm `build_warnings.json`) |
 | R5 Ổn định ID | `python -m izumi_book bake ... --registry <local> --new-registry --out-dir <dir>` rồi bake lại lần 2 | Lần 2 byte-identical / không đổi `stable_id` |
@@ -150,7 +149,7 @@ Tất cả sản phẩm R0–R3 nằm **LOCAL** (`sources/`, `booklets/`, scratc
 
 ## 8. Sản phẩm & phân vai
 
-### 9.1. Ba sản phẩm mỗi cuốn
+### 8.1. Ba sản phẩm mỗi cuốn
 
 | Sản phẩm | Nội dung | Khuôn / target | Trạng thái |
 | :--- | :--- | :--- | :--- |
@@ -158,7 +157,7 @@ Tất cả sản phẩm R0–R3 nằm **LOCAL** (`sources/`, `booklets/`, scratc
 | **Teacher edition (sách giáo viên)** | Cùng Lesson Contract của textbook + đáp án + teacher notes + furigana full; co-design cùng lúc với textbook; không lệch thiết kế | `docx_teacher` (`audience: teacher`, `show_answers: true`, `show_teacher_notes: true`, `furigana_mode: full`) | Khuôn sẵn trong `book_publication.yaml`; bổ sung test chéo với workbook |
 | **Workbook (sách bài tập)** | Bài tập làm thêm theo bài + **bài luyện thi thực chiến** (dạng đề JLPT N5/N4/N3); câu hỏi gắn `stable_id` của textbook; blueprint ToS (mỗi Can-do ≥1 câu, phân bổ ①/②/③); bản teacher có đáp án | Đề xuất: `workbook_contract.v1` + target `workbook_student` / `workbook_teacher` (chưa code — chờ thầy duyệt) | Kế hoạch; dùng cho phần tự học bù 72h N4/N3 |
 
-### 9.2. Phân vai
+### 8.2. Phân vai
 
 - **Thầy:** chốt ranh giới/scope, duyệt prototype, duyệt phát hành, duyệt nguồn & licence.
 - **Nagi (builder):** mã hoá/viết dữ liệu, build, sửa nội dung theo ledger.
@@ -169,7 +168,7 @@ Tất cả sản phẩm R0–R3 nằm **LOCAL** (`sources/`, `booklets/`, scratc
 
 ## 9. Danh mục nguồn tham khảo đề xuất (đã kiểm licence 2026-12-19)
 
-### 10.1. Nguồn mở được phép dùng dữ liệu (ưu tiên làm KB)
+### 9.1. Nguồn mở được phép dùng dữ liệu (ưu tiên làm KB)
 
 | Nguồn | Nội dung / số lượng | Licence | Đề xuất dùng |
 | :--- | :--- | :--- | :--- |
@@ -181,7 +180,7 @@ Tất cả sản phẩm R0–R3 nằm **LOCAL** (`sources/`, `booklets/`, scratc
 
 Lưu ý: OpenJLPT ghi rõ JLPT **không công bố** danh mục chính thức từ 2010 — mọi cấp là xấp xỉ cộng đồng. Khi trích dữ liệu CC BY-SA vào bất kỳ file phát hành nào phải kèm attribution + chọn licence tương thích (nhắc lại ở §2).
 
-### 10.2. Nguồn tham khảo (bản quyền / Terms của JF — chỉ đọc cục bộ)
+### 9.2. Nguồn tham khảo (bản quyền / Terms của JF — chỉ đọc cục bộ)
 
 | Nguồn | Nội dung | Điều kiện | Đề xuất dùng |
 | :--- | :--- | :--- | :--- |
@@ -197,7 +196,7 @@ Lưu ý: OpenJLPT ghi rõ JLPT **không công bố** danh mục chính thức t�
 
 Trả lời câu hỏi của thầy: **Có, làm được** — các nguồn mở ở §9.1 có dữ liệu máy đọc được (JSON/CSV) nên rút được toàn bộ danh mục; nguồn giấy/PDF thì rút danh mục rồi nhập tay. Toàn bộ KB nằm LOCAL (chứa nội dung học thuật, không commit).
 
-### 11.1. Loại đối tượng & mã định danh bất biến
+### 10.1. Loại đối tượng & mã định danh bất biến
 
 | Loại | Mã | Khoá chuẩn hoá | Ví dụ |
 | :--- | :--- | :--- | :--- |
@@ -209,8 +208,11 @@ Trả lời câu hỏi của thầy: **Có, làm được** — các nguồn m�
 | Dạng đề luyện thi | `EXF-0001` | cấp + kỹ năng + dạng | `N5-VOC-KANJI` |
 
 Quy tắc: cấp một lần, lưu sổ `kb_registry.json` local, **không tái sử dụng**, không đổi khi xáo bài (giống cơ chế `bake` của repo).
+**Phân biệt tên trường (chống va chạm prefix `KNJ`/`VOC`/`GRM`):**
+- `kb_id` — mã **toàn kho** do `scripts/build_kb.py` cấp (`kb_registry.json`, vd `KNJ-0042`, `VOC-00077`, `GRM-0012`).
+- `stable_id` — mã **theo từng cuốn** do `src/izumi_book/bake.py` cấp (vd `B01_L01_VOC05`, `KANJI_U65E5`). Khi gắn KB vào `lesson_contract`, luôn giữ 2 trường tách biệt.
 
-### 11.2. Các bước K0–K6
+### 10.2. Các bước K0–K6
 
 1. **K0 — Nạp nguồn:** tải nguồn mở (OpenJLPT JSON/CSV, KANJIDIC2/JMdict, orme-jp/jlpt-kanji, Kanji alive) vào `sources/_kb/<source_id>/`; ghi licence + ngày tải.
 2. **K1 — Trích danh mục thô:** mỗi nguồn → bảng `raw_<type>`: `source_id`, `raw_key`, `level`, `reading`, `gloss`, `pos`, `source_location`. Giữ nguyên số lượng gốc (ví dụ OpenJLPT N5–N3: 2,963 từ / 640 kanji / 280 ngữ pháp).
@@ -222,20 +224,20 @@ Quy tắc: cấp một lần, lưu sổ `kb_registry.json` local, **không tái 
 
 **Ước lượng lần chạy đầu (Pha 0):** nguồn OpenJLPT N5–N3 ~3,883 mục thô → sau khử trùng còn ~3,000–3,400 mục (con số thật báo sau khi chạy); đối chiếu thêm Marugoto/Genki/Mimikara để tìm mục thiếu (gap) và mục lệch cấp.
 
-## 11. Validator đề xuất (chờ thầy chọn A/B/C)
+## 11. Validator (ĐÃ CHỌN PHƯƠNG ÁN A — xong MVP ở PR #15)
 
-| Phương án | Nội dung | Chi phí | Khi nào |
+| Phương án | Nội dung | Chi phí | Trạng thái |
 | :--- | :--- | :--- | :--- |
-| **A — Làm cả 2 (em đề xuất)** | `source_map` (mọi mục trong sách có nguồn/ID; không mục "trôi nổi") + `curriculum_map` (đúng 4 Can-do/≤4 ngữ pháp/5 kanji; kanji dạy đúng 1 lần, không dùng trước khi học; mỗi Can-do có câu hỏi; workbook/teacher khớp `stable_id`) | ~1–2 ngày (2 script Python đọc file KB local + test) | Pha 0 chạy cảnh báo; Pha A bật `--strict` |
-| B — Chỉ `curriculum_map` | Kiểm cấu trúc & trùng/thứ tự trước; source_map làm bằng checklist tay | ~0.5–1 ngày | Pha 0–A |
-| C — Chưa làm | Dùng bảng tính + mắt người soát, viết validator sau | 0 | Sau Pha A |
+| **A — Làm cả 2 (ĐÃ CHỐT)** | `source_map` (`scripts/validate_source_map.py`) + `curriculum_map` (`scripts/validate_curriculum_map.py`, kiểm trần `≤ 5` kanji, dạy 1 lần, không dùng trước khi dạy, tùy chọn chéo workbook/teacher) | ~1–2 ngày | **Xong MVP (PR #15)**; advisory Pha 0, `--strict` ở Pha A |
+| B — Chỉ `curriculum_map` | Kiểm cấu trúc & trùng/thứ tự trước; source_map làm bằng checklist tay | ~0.5–1 ngày | Không chọn |
+| C — Chưa làm | Dùng bảng tính + mắt người soát, viết validator sau | 0 | Không chọn |
 
 ## 12. Điểm mở còn lại
 
-1. Chốt danh mục nguồn §9: đồng ý dùng các nguồn mở CC ở §9.1; thầy cung cấp thêm nguồn đóng (N3: Kanzen/Try/Soumatome/Speed Master còn thiếu; N4/N5 có muốn thêm Minna/Nihongo Challenge không).
-2. Chọn phương án validator §11 (A/B/C).
-3. Chốt xử lý lệch số chữ Hán & chuẩn "5 chữ Hán/bài" (§5.3).
-4. Duyệt cấu trúc workbook: 1 workbook/cuốn (gồm bài tập theo bài + đề luyện thi) + workbook teacher riêng? `workbook_contract.v1` có cần không hay mở rộng `exercises` của lesson contract?
+1. **Đã chốt:** nguồn mở CC (§9.1 — Pha 0 MVP chạy `openjlpt` + `orme-jp/jlpt-kanji`; `KANJIDIC2+JMdict` và `Kanji alive` hoãn sang Pha B). **Còn thiếu:** thầy cung cấp thêm nguồn đóng N3 (Kanzen/Try/Soumatome/Speed Master).
+2. **Đã chốt:** Validator Phương án A (§11, xong MVP ở PR #15).
+3. **Đã chốt:** mốc chữ Hán OpenJLPT **84 / 253 / 640** và `≤ 5 chữ Hán/bài` là mức trần (§5.3).
+4. **Hoãn sang Pha B (N4):** duyệt cấu trúc `workbook_contract.v1` (1 workbook/cuốn + workbook teacher riêng).
 
 ## 13. Nguồn đã đọc (2026-12-19)
 
