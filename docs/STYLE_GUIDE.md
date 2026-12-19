@@ -35,6 +35,21 @@ Dữ liệu bài học chỉ ghi ý nghĩa, không ghi mã màu hay XML. Rendere
 
 `alert` luôn kèm chữ đậm để vẫn nhận ra khi in đen trắng. Cú pháp: `[{"text": "※ ", "tone": "alert"}, {"text": "phần còn lại"}]`; đoạn không cần nhấn mạnh viết chuỗi thường.
 
+### Đánh dấu từ vựng / ngữ pháp vượt cấp (`preview_book` — học xoắn ốc)
+- **Cho phép giới thiệu trước** các từ vựng/ngữ pháp ở cấp/cuốn sau để học viên làm quen tự nhiên; không cấm cứng, nhưng phải gắn dấu trực quan.
+- **Mã cuốn:** `Cuốn k` ↔ `k × 100` (từ `100` đến `2100`, ví dụ Cuốn 8 → `800`, Cuốn 18 → `1800`, Cuốn 21 → `2100`).
+- **Thể hiện (hàm `builder.preview_run`):**
+  - Gạch chân **nét đứt màu cam** (`PREVIEW_ORANGE = #E67700`, `<w:u w:val="dash" w:color="E67700"/>`) **chỉ dưới chữ gốc** (không gạch dưới furigana `<w:rt>`).
+  - **Số mũ nhỏ trên đầu** (`PREVIEW_ORANGE_DARK = #B45309`, đậm, `superscript`, cỡ `max(6.0, round(size * 0.56, 1)) pt`) đặt **sau** cụm `<w:ruby>` để không đè furigana.
+- **Kiểm định:** vẫn kiểm tra thiếu furigana; các dòng `role="preview"` có `preview_book` hợp lệ (`100..2100` và `> cuốn hiện tại × 100`) hợp lệ trong `validate_curriculum_map.py`.
+
+### Bộ 14 icon sư phạm Google Gradient (`src/izumi_book/icons.py`)
+- Sinh thuần Python (Pillow, anti-aliased 4× → PNG RGBA `96×96` trong suốt), **không dùng asset bản quyền ngoài**, đồng bộ bảng `ICON_GRADIENTS` trong `design.py`.
+- Nhúng inline qua `builder.icon_run(p, name, height_mm=4.0)` (khuyến nghị `3.8–4.2 mm` cạnh nhãn/tiêu đề mục):
+  - **Kỹ năng (4):** `listen` (Tập nghe), `speak` (Tập nói), `read` (Tập đọc), `write` (Tập viết).
+  - **Loại mục (5):** `dialogue` (Hội thoại), `vocab` (Từ vựng), `grammar` (Ngữ pháp), `kanji` (Kanji), `culture` (Văn hóa).
+  - **Nhấn mạnh & luyện tập (5):** `alert` (Chú ý), `important` (Quan trọng), `tip` (Mẹo / Ghi chú), `practice` (Luyện tập), `goal` (Mục tiêu).
+
 ## 2. Checklist 14 Điểm Format Parity (N5–N4)
 1. **Ngắt Section trang lẻ (`start_section(..., lesson_no=1..8)`):** Tự động vẽ Tab đỏ mép trang (`課 1`..`課 8`) và chân trang chẵn/lẻ đối xứng. Cấm dùng `add_page_break()` thay cho `start_section()`.
 2. **Đầu sách (`Mục lục · Nhân vật`):** Bảng Mục lục 3 cột ẩn viền + Bảng Nhân vật 4 cột có ảnh chân dung `.png` và hộp `"Phong cách vẽ chung"`.

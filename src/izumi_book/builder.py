@@ -37,12 +37,18 @@ from .design import (
     GREY,
     HAIRLINE,
     PLACEHOLDER_FILL,
+    PREVIEW_BOOK_MAX,
+    PREVIEW_BOOK_MIN,
+    PREVIEW_BOOK_STEP,
+    PREVIEW_ORANGE,
+    PREVIEW_ORANGE_DARK,
     RED,
     RED_WASH,
     ROLES,
     SECTION_ROLE,
     STYLE_SPECS,
 )
+from .icons import get_icon_bytes
 
 RUBY_RATIO = 0.66
 RUBY_MIN_PT = 8
@@ -169,7 +175,7 @@ def setup_document():
     return doc
 
 
-def _rpr(size=None, bold=None, color=None, italic=None, vn_font=FONT_VN):
+def _rpr(size=None, bold=None, color=None, italic=None, vn_font=FONT_VN, underline=None, underline_color=None):
     rpr = OxmlElement("w:rPr")
     rf = OxmlElement("w:rFonts")
     for k, v in (("w:ascii", vn_font), ("w:hAnsi", vn_font), ("w:cs", vn_font), ("w:eastAsia", FONT_JP)):
@@ -188,10 +194,16 @@ def _rpr(size=None, bold=None, color=None, italic=None, vn_font=FONT_VN):
             s = OxmlElement(tag)
             s.set(qn("w:val"), str(round(size * 2)))
             rpr.append(s)
+    if underline:
+        u = OxmlElement("w:u")
+        u.set(qn("w:val"), underline)
+        if underline_color:
+            u.set(qn("w:color"), underline_color)
+        rpr.append(u)
     return rpr
 
 
-def _plain_run(p, text, size, bold, color, italic, vn_font=None):
+def _plain_run(p, text, size, bold, color, italic, vn_font=None, underline=None, underline_color=None):
     r = p.add_run(text)
     if size:
         r.font.size = Pt(size)
@@ -201,12 +213,19 @@ def _plain_run(p, text, size, bold, color, italic, vn_font=None):
         r.font.italic = italic
     if color:
         r.font.color.rgb = _hex(color)
+    rpr = r._r.get_or_add_rPr()
     if vn_font:
-        _set_fonts(r._r.get_or_add_rPr(), ascii_font=vn_font, ea_font=FONT_JP)
+        _set_fonts(rpr, ascii_font=vn_font, ea_font=FONT_JP)
+    if underline:
+        u = OxmlElement("w:u")
+        u.set(qn("w:val"), underline)
+        if underline_color:
+            u.set(qn("w:color"), underline_color)
+        rpr.append(u)
     return r
 
 
-def _ruby_run(p, base, reading, size, bold, color, vn_font=FONT_VN):
+def _ruby_run(p, base, reading, size, bold, color, vn_font=FONT_VN, underline=None, underline_color=None):
     base_hps = round(size * 2)
     rt_hps = max(round(base_hps * RUBY_RATIO), int(RUBY_MIN_PT * 2))
     raise_hps = round(0.85 * base_hps + 0.3 * rt_hps)
@@ -234,7 +253,7 @@ def _ruby_run(p, base, reading, size, bold, color, vn_font=FONT_VN):
     ruby.append(rt)
     rb = OxmlElement("w:rubyBase")
     br = OxmlElement("w:r")
-    br.append(_rpr(size, bold, color, vn_font=vn_font))
+    br.append(_rpr(size, bold, color, vn_font=vn_font, underline=underline, underline_color=underline_color))
     t2 = OxmlElement("w:t")
     t2.text = base
     br.append(t2)
@@ -242,6 +261,121 @@ def _ruby_run(p, base, reading, size, bold, color, vn_font=FONT_VN):
     ruby.append(rb)
     r.append(ruby)
     p._p.append(r)
+
+
+def validate_preview_book_code(book_code: int) -> int:
+    """Validate spiral preview book code: multiples of 100 from 100 (Book 1) to 2100 (Book 21)."""
+    if (
+        isinstance(book_code, bool)
+        or not isinstance(book_code, int)
+        or book_code < PREVIEW_BOOK_MIN
+        or book_code > PREVIEW_BOOK_MAX
+        or book_code % PREVIEW_BOOK_STEP != 0
+    ):
+        raise ValueError(
+            f"Invalid preview book_code={book_code!r}; expected multiple of "
+            f"{PREVIEW_BOOK_STEP} in [{PREVIEW_BOOK_MIN}, {PREVIEW_BOOK_MAX}]"
+        )
+    return book_code
+
+
+def preview_run(
+    p,
+    text: str,
+    book_code: int,
+    size=None,
+    bold=None,
+    color=None,
+    italic=None,
+    vn_font=None,
+    check: bool = True,
+):
+    """Render an out-of-level vocab/grammar preview with orange dashed underline + superscript book code.
+
+    Example: ``preview_run(p, "影響{えいきょう}", 1800)`` renders ``影響`` with ruby ``えいきょう``,
+    an orange dashed underline beneath the base text (never under ruby), followed by superscript ``1800``.
+    Out-of-level warnings are suppressed for explicitly tagged previews, while missing-furigana checks stay active.
+    """
+    code = validate_preview_book_code(book_code)
+    if size is None:
+        size = p.style.font.size.pt if p.style.font.size else 11.5
+        eff_size = None
+    else:
+        eff_size = size
+    rb_bold = True if (bold is None and p.style.font.bold) else bold
+    rb_color = color or (str(p.style.font.color.rgb) if p.style.font.color and p.style.font.color.rgb else None)
+    eff_vn = vn_font or FONT_VN
+    pos = 0
+    for m in RUBY_RE.finditer(text):
+        if m.start() > pos:
+            _plain_run(
+                p,
+                text[pos:m.start()],
+                eff_size,
+                bold,
+                color,
+                italic,
+                vn_font=vn_font,
+                underline="dash",
+                underline_color=PREVIEW_ORANGE,
+            )
+        base, reading = m.group(1), m.group(2)
+        if STATE["fade"] and all(ch in STATE["learned"] for ch in base):
+            _plain_run(
+                p,
+                base,
+                eff_size,
+                bold,
+                color,
+                italic,
+                vn_font=vn_font,
+                underline="dash",
+                underline_color=PREVIEW_ORANGE,
+            )
+        else:
+            _ruby_run(
+                p,
+                base,
+                reading,
+                size,
+                rb_bold,
+                rb_color,
+                vn_font=eff_vn,
+                underline="dash",
+                underline_color=PREVIEW_ORANGE,
+            )
+        pos = m.end()
+    if pos < len(text):
+        _plain_run(
+            p,
+            text[pos:],
+            eff_size,
+            bold,
+            color,
+            italic,
+            vn_font=vn_font,
+            underline="dash",
+            underline_color=PREVIEW_ORANGE,
+        )
+    # Superscript book code placed AFTER <w:ruby> so it never collides with furigana.
+    sup = p.add_run(str(code))
+    sup.font.size = Pt(max(6.0, round(size * 0.56, 1)))
+    sup.font.bold = True
+    sup.font.color.rgb = _hex(PREVIEW_ORANGE_DARK)
+    sup.font.superscript = True
+    _set_fonts(sup._r.get_or_add_rPr(), ascii_font=FONT_VN_SEMIBOLD, ea_font=FONT_JP)
+    if check:
+        _check_bare_kanji(text)
+    return p
+
+
+def icon_run(p, name: str, height_mm: float = 4.0, trailing_space: bool = True):
+    """Insert an inline Google Gradient pedagogy icon PNG scaled cleanly to ``height_mm``."""
+    r = p.add_run()
+    r.add_picture(io.BytesIO(get_icon_bytes(name)), height=Cm(height_mm / 10.0))
+    if trailing_space:
+        p.add_run(" ")
+    return r
 
 
 STATE = {"lesson": 0, "learned": set(), "allowed": set(), "fade": True}
