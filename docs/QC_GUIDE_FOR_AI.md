@@ -14,7 +14,7 @@ Quy chuẩn gốc vẫn là [`STYLE_GUIDE.md`](./STYLE_GUIDE.md) (trình bày, 1
 
 ## 1. Sáu bộ kiểm QC
 
-Tính đến 2026-12-19, `tests/` có 15 file / 192 ca; gom theo lớp kiểm thành **6 bộ** (cùng cổng Rust `cargo test --workspace --locked`: 106 ca = 79 core + 22 `qc_audit` + 5 cli):
+Tính đến 2026-12-19, `tests/` có 15 file / 194 ca; gom theo lớp kiểm thành **6 bộ** (cùng cổng Rust `cargo test --workspace --locked`: 107 ca = 79 core + 22 `qc_audit` + 6 cli):
 
 | Bộ | Kiểm cái gì | Gốc (SSOT) | Test | Lệnh kiểm | Đạt khi |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -22,7 +22,7 @@ Tính đến 2026-12-19, `tests/` có 15 file / 192 ca; gom theo lớp kiểm th
 | **T2 — Hợp đồng dữ liệu** | Lesson Contract v1: schema, trường bắt buộc, `tone` chỉ `alert`/`muted` (cấm mã màu/XML), `audio_engine = aivis`, xuất manifest | `schemas/lesson_contract.v1.schema.json`, `src/izumi_book/contracts.py`, `scripts/validate_source_map.py`, `scripts/validate_curriculum_map.py` | `tests/test_contracts.py`, `tests/test_kb_and_validators.py` | `python -m pytest -q tests/test_contracts.py tests/test_kb_and_validators.py`; `python -m izumi_book export-contract <bài.py hoặc bài.json> --out-dir <dir>` | test xanh; xuất đủ `lesson_contract.json`, `studio_manifest.json`, `qbank_chapter_scope.json` |
 | **T3 — Trình bày** | Compose/layout: ô bảng luôn kết thúc bằng đoạn văn, không bảng dính nhau, không đoạn rỗng làm khoảng cách, `w:cantSplit`, Style v2 (AAA ≥ 7:1, Inter, Gemini gradient, 1:1 Kanji), 1-1 parity design token, renderer Layout IR (12 `IrBlock`) | `compose.py`, `layout.py`, `design.py`, `builder.py`, `kanji.py`, `postprocess.py`, `renderer/render_ir.py`, `schemas/design_tokens.v2.json` | `tests/test_layout_and_compose.py`, `tests/test_style_v2.py`, `tests/test_design_tokens_sync.py`, `tests/test_preview_and_icons.py`, `tests/test_render_ir.py` | `python -m pytest -q tests/test_layout_and_compose.py tests/test_style_v2.py tests/test_design_tokens_sync.py tests/test_preview_and_icons.py tests/test_render_ir.py` | test xanh; không tái sinh lỗi `tcMar 0 dxa`, bảng dính, ô thiếu `<w:p>` |
 | **T4 — Nhân vật & minh họa** | 4 nhân vật chính Đại học IMEJI (`izumi`, `hana`, `fumi`, `nagi`); nhân vật phụ không chân dung/LoRA; tranh realistic, cấm chibi | `src/izumi_book/config.py`, `design.py` | `tests/test_characters.py` | `python -m pytest -q tests/test_characters.py` | test xanh; không có `【Tên】` trong hội thoại |
-| **T5 — Build & QC DOCX 14 điểm** | OOXML hợp lệ (Word mở được), phân cấp heading, `w:ruby`, không thuật ngữ cấm, `cantSplit`, `ThumbTab`, footer `IZUMI BOOK`, fontTable; bất biến Pha A/B/C N5–N3; cổng Strict Style v2 (whitelist màu/font/style/geometry) | `src/izumi_book/builder.py`, `src/izumi_book/qc.py`, `crates/izumi-book-core/src/qc.rs` | `tests/test_builder_and_qc.py`, `tests/test_phase_a_n5.py`, `tests/test_phase_b_n4.py`, `tests/test_phase_c_n3.py` | `python -m izumi_book qc <file.docx> --require-brand "IZUMI BOOK"`; `cargo run --locked -p izumi-book-cli -- qc <file.docx> --require-brand "IZUMI BOOK" --json` | `[IZUMI BOOK QC] PASS` — **0 errors, 0 warnings** (bao gồm cả `build_warnings.json` cạnh file); cổng Rust `passed: true`, 0 error, 0 warning |
+| **T5 — Build & QC DOCX 14 điểm** | OOXML hợp lệ (Word mở được), phân cấp heading, `w:ruby`, không thuật ngữ cấm, `cantSplit`, `ThumbTab`, footer `IZUMI BOOK`, fontTable; bất biến Pha A/B/C N5–N3; cổng Strict Style v2 (whitelist màu/font/style/geometry) | `crates/izumi-book-core/src/qc.rs` (SSOT cổng chính thức), `src/izumi_book/builder.py` | `tests/test_builder_and_qc.py`, `tests/test_phase_a_n5.py`, `tests/test_phase_b_n4.py`, `tests/test_phase_c_n3.py`, `tests/test_parity_rust_py.py` | `cargo run --locked -p izumi-book-cli -- qc <file.docx> --require-brand "IZUMI BOOK" --json` (**cổng chính thức**); `python -m izumi_book qc ...` chỉ còn là wrapper deprecated gọi cổng Rust (sẽ xóa) | cổng Rust `passed: true`, **0 error, 0 warning** (đọc cả `build_warnings.json` cạnh file); wrapper Python trả cùng exit code + `ERROR:` trên stderr khi hỏng |
 | **T6 — Bake, phát hành & bản in** | `stable_id` cấp một lần và bất biến; bake Kanji lũy kế + phụ lục A–F; `publish` theo `book_publication.yaml` (bản học viên không lộ đáp án); `preflight`; parity Rust–Python (`bake`, `preflight`, `qc`, publish `docx_student`/`docx_teacher`); kiểm PDF bản in | `bake.py`, `publication.py`, `preflight.py`, `crates/izumi-book-core/src/{bake,publication,preflight}.rs`, `scripts/render_check.py` | `tests/test_bake_and_publication.py`, `tests/test_parity_rust_py.py` | `python -m pytest -q tests/test_bake_and_publication.py tests/test_parity_rust_py.py`; `izumi-book-rs bake ...` → `izumi-book-rs publish --baked ... --target docx_student --out ...`; `python -m izumi_book bake ...`; `python -m izumi_book preflight <baked_book.json> --publication <yaml> --docx <file.docx> --strict`; `python scripts/render_check.py <docx> --out <thư mục ngoài repo> --sheet` | preflight `PASS` 0 lỗi/0 cảnh báo khi `--strict`; bake xong hoặc exit 3 chờ người quyết; publish Rust exit 0 kèm `build_warnings.json` = `[]` và cổng qc PASS; `render_check` **0 dòng `ERROR`** + đã xem contact sheet bằng mắt |
 
 Chạy trọn bộ trước mọi commit/push:
@@ -50,13 +50,13 @@ Dùng `python` (interpreter đã cài package editable + deps trên máy dev), k
 
 **Bước 3 — Build.** `python booklets/bNN/build_booklet{N}.py` → DOCX trong `dist/bNN/` kèm `build_warnings.json`. **Đọc hết warning in ra; mục tiêu 0 cảnh báo.** Không dọn cảnh báo bằng `check=False`.
 
-**Bước 4 — QC DOCX.**
+**Bước 4 — QC DOCX.** Cổng chính thức là Rust Strict Style v2:
 
 ```bash
-python -m izumi_book qc dist/bNN/<file>.docx --require-brand "IZUMI BOOK"
+cargo run --locked -p izumi-book-cli -- qc dist/bNN/<file>.docx --require-brand "IZUMI BOOK" --json
 ```
 
-Phải ra `PASS`, `0 errors`, `0 warnings`. Đỏ → tra bảng §3, sửa ở gốc, build lại từ Bước 3.
+Phải ra `"passed": true`, `"errors": []`, `"warnings": []`. Đỏ → tra bảng §3, sửa ở gốc, build lại từ Bước 3. (`python -m izumi_book qc ...` vẫn chạy được nhưng chỉ là **wrapper deprecated** gọi cổng Rust; sẽ bị xóa sau khi chốt.)
 
 **Bước 5 — Ba pass QA độc lập** (người/agent **không viết bài đó**, làm riêng theo thứ tự; pass sau phát hiện lỗi thuộc pass trước thì trả về pass đó, không sửa gộp):
 1. **Sư phạm:** mỗi Can-do có hoạt động luyện tương ứng; **tự giải lại mọi bài tập rồi mới đối chiếu đáp án**; không thuật ngữ cấm. Đạt khi không đáp án nào sai.
@@ -115,7 +115,7 @@ Sửa nội dung sau Pass 3 → chạy lại Pass 3. Sửa đáp án/kiến th�
 - [ ] `python -m pytest -q` → 0 failed
 - [ ] `python -m ruff check .` → All checks passed
 - [ ] Build: **0 builder warnings** (`build_warnings.json` rỗng)
-- [ ] `python -m izumi_book qc <docx> --require-brand "IZUMI BOOK"` → `PASS` 0/0
+- [ ] `cargo run --locked -p izumi-book-cli -- qc <docx> --require-brand "IZUMI BOOK" --json` → `passed: true`, 0 error, 0 warning (cổng chính thức; `python -m izumi_book qc` chỉ là wrapper deprecated)
 - [ ] `preflight ... --strict` → PASS (khi phát hành bản số)
 - [ ] `render_check.py` → 0 dòng `ERROR` + đã xem contact sheet bằng mắt (khi có bản in)
 - [ ] 3 pass QA độc lập đã xong, người/agent khác người viết bài

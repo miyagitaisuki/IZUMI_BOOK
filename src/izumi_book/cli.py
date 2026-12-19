@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import runpy
+import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -19,37 +22,77 @@ from .contracts import (
 )
 from .preflight import run_preflight
 from .publication import load_publication, publish
-from .qc import audit_docx
+
+
+def _rust_cli_command() -> tuple[list[str], Path | None]:
+    """Locate the Rust gate: the `izumi-book-rs` binary, or `cargo run` in the workspace."""
+    exe = "izumi-book-rs.exe" if os.name == "nt" else "izumi-book-rs"
+    workspace: Path | None = None
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "crates" / "izumi-book-cli" / "Cargo.toml").is_file():
+            workspace = parent
+            break
+    candidates: list[Path] = []
+    override = os.environ.get("IZUMI_BOOK_RS")
+    if override:
+        candidates.append(Path(override))
+    target_dir = os.environ.get("CARGO_TARGET_DIR")
+    if target_dir:
+        candidates.append(Path(target_dir) / "debug" / exe)
+    if workspace is not None:
+        candidates.append(workspace / "target" / "debug" / exe)
+    on_path = shutil.which("izumi-book-rs")
+    if on_path:
+        candidates.append(Path(on_path))
+    for candidate in candidates:
+        if candidate.is_file():
+            return [str(candidate)], None
+    if workspace is not None and shutil.which("cargo"):
+        return ["cargo", "run", "--locked", "--quiet", "-p", "izumi-book-cli", "--"], workspace
+    raise ValueError(
+        "izumi-book-rs not found: build it (`cargo build --locked -p izumi-book-cli`) or set IZUMI_BOOK_RS"
+    )
 
 
 def _cmd_qc(args: argparse.Namespace) -> int:
-    # Ingest builder warnings from the sidecar written next to the built DOCX
-    # (or an explicit --warnings-file), so QC surfaces build-time furigana/kanji checks.
-    builder_warnings: list[str] | None = None
-    warnings_path = (
-        Path(args.warnings_file).resolve()
-        if args.warnings_file
-        else Path(args.docx_path).resolve().parent / "build_warnings.json"
-    )
-    if warnings_path.exists():
-        builder_warnings = json.loads(warnings_path.read_text(encoding="utf-8"))
-    report = audit_docx(
-        args.docx_path,
-        builder_warnings=builder_warnings,
-        require_brand=None if args.no_brand_check else args.require_brand,
-        expect_thumb_tabs=not args.no_thumb_tabs,
-    )
-    if args.json:
-        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    """Deprecated wrapper: the official gate is `izumi-book-rs qc` (Strict Style v2)."""
+    prefix, cwd = _rust_cli_command()
+    command = [*prefix, "qc", str(args.docx_path)]
+    if args.no_brand_check:
+        command.append("--no-brand-check")
     else:
-        status = "PASS" if report.passed else "FAIL"
-        print(f"[IZUMI BOOK QC] {status} | {args.docx_path}")
-        print(f"  Stats: {report.stats}")
-        for e in report.errors:
-            print(f"  ERROR: {e}")
-        for w in report.warnings:
-            print(f"  WARN : {w}")
-    return 0 if report.passed else 1
+        command.extend(["--require-brand", args.require_brand])
+    if args.no_thumb_tabs:
+        command.append("--no-thumb-tabs")
+    if args.warnings_file:
+        command.extend(["--warnings-file", str(args.warnings_file)])
+    if args.json:
+        command.append("--json")
+    proc = subprocess.run(
+        command,
+        cwd=str(cwd) if cwd is not None else None,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    sys.stdout.write(proc.stdout)
+    if proc.returncode != 0:
+        # Keep the legacy CLI contract: a failed QC prints an "ERROR: ..." line on stderr.
+        detail = next(
+            (line.strip() for line in proc.stdout.splitlines() if line.strip().startswith("ERROR: ")),
+            f"ERROR: izumi-book-rs qc failed (exit {proc.returncode})",
+        )
+        print(detail, file=sys.stderr)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    print(
+        "[IZUMI BOOK QC] DEPRECATED: `python -m izumi_book qc` now forwards to the Rust gate; "
+        'use `cargo run --locked -p izumi-book-cli -- qc <file.docx> --require-brand "IZUMI BOOK" --json`.',
+        file=sys.stderr,
+    )
+    return proc.returncode
 
 
 def _load_contract(source: str | Path) -> dict:
