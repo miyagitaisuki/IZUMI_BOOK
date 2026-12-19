@@ -542,6 +542,9 @@ def build_kb(
     # --- N5 DEMO ALLOCATION (Books 1-6, 48 lessons) ---
     allocation_rows = allocate_n5_demo(kanji_items, vocab_items, grammar_items)
 
+    # --- N4 ALLOCATION (Books 7-12, 48 lessons) ---
+    n4_allocation_rows = allocate_n4(kanji_items, vocab_items, grammar_items)
+
     # Write outputs
     kb_payload = {
         "schema": "izumi_book.kb.v1",
@@ -587,8 +590,18 @@ def build_kb(
         ["book", "lesson_no", "slot_type", "kb_id", "display", "reading", "role", "note"],
         allocation_rows,
     )
+    _write_csv(
+        out_dir / "n4_allocation.csv",
+        ["book", "lesson_no", "slot_type", "kb_id", "display", "reading", "role", "note"],
+        n4_allocation_rows,
+    )
 
-    _write_coverage_report(out_dir / "coverage_report.md", kb_payload, allocation_rows)
+    _write_coverage_report(
+        out_dir / "coverage_report.md",
+        kb_payload,
+        allocation_rows,
+        n4_allocation_rows=n4_allocation_rows,
+    )
     return kb_payload
 
 
@@ -735,8 +748,160 @@ def allocate_n5_demo(
     return rows
 
 
+def allocate_n4(
+    kanji_items: list[dict[str, Any]],
+    vocab_items: list[dict[str, Any]],
+    grammar_items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Allocate N4 items deterministically across Books 7-12 (48 lessons).
+
+    Constraints:
+    - Starts with all OpenJLPT N5 kanji as ``prior_kanji``.
+    - Books 7-12 (48 lessons): ceiling of 5 new kanji/lesson.
+    - All 48 lessons: <= 4 grammar items/lesson.
+    - Vocab evenly distributed; marked ``needs_furigana`` if a word contains
+      a kanji not yet introduced by that lesson.
+    - Flags N4 kanji that previously appeared in legacy ``BOOK_TAUGHT_KANJI[1..6]``
+      so editors can reconcile moved kanji from Books 3-6 into Books 7-12.
+    """
+    legacy_b1_b6: set[str] = set()
+    try:
+        from scripts.codify_docx import BOOK_TAUGHT_KANJI
+    except ImportError:
+        try:
+            from codify_docx import BOOK_TAUGHT_KANJI  # type: ignore[no-redef]
+        except ImportError:
+            BOOK_TAUGHT_KANJI = {}
+    for b in range(1, 7):
+        legacy_b1_b6.update(BOOK_TAUGHT_KANJI.get(b, ""))
+
+    rows: list[dict[str, Any]] = []
+    n4_kanji_seen: set[str] = set()
+    n4_kanji: list[dict[str, Any]] = []
+    for k in sorted(
+        (x for x in kanji_items if x["level"] == "N4"),
+        key=lambda x: (
+            _safe_int(x.get("grade"), 99),
+            _safe_int(x.get("strokes"), 99),
+            _safe_int(x.get("freq"), 99999),
+            x["key"],
+        ),
+    ):
+        ch = k["character"]
+        if ch not in n4_kanji_seen:
+            n4_kanji_seen.add(ch)
+            n4_kanji.append(k)
+
+    n4_grammar = [g for g in grammar_items if g["level"] == "N4"]
+    n4_vocab = [v for v in vocab_items if v["level"] == "N4"]
+
+    all_slots = [(b, l_no) for b in range(7, 13) for l_no in range(1, 9)]
+
+    kanji_slots: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
+    for idx, k in enumerate(n4_kanji):
+        slot = all_slots[idx % len(all_slots)]
+        placed = False
+        if len(kanji_slots[slot]) < 5:
+            kanji_slots[slot].append(k)
+            placed = True
+        else:
+            for alt in all_slots:
+                if len(kanji_slots[alt]) < 5:
+                    kanji_slots[alt].append(k)
+                    placed = True
+                    break
+        if not placed:
+            raise ValueError(
+                f"N4 kanji allocation overflow: cannot place '{k['character']}' "
+                f"(capacity={len(all_slots) * 5})"
+            )
+
+    g_slots: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
+    for idx, g in enumerate(n4_grammar):
+        slot = all_slots[idx % len(all_slots)]
+        placed = False
+        if len(g_slots[slot]) < 4:
+            g_slots[slot].append(g)
+            placed = True
+        else:
+            for alt in all_slots:
+                if len(g_slots[alt]) < 4:
+                    g_slots[alt].append(g)
+                    placed = True
+                    break
+        if not placed:
+            raise ValueError(
+                f"N4 grammar allocation overflow: cannot place '{g['pattern']}' "
+                f"(capacity={len(all_slots) * 4})"
+            )
+
+    v_slots: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
+    for idx, v in enumerate(n4_vocab):
+        v_slots[all_slots[idx % len(all_slots)]].append(v)
+
+    learned_kanji: set[str] = {k["character"] for k in kanji_items if k["level"] == "N5"}
+    for book, lesson_no in all_slots:
+        for k in kanji_slots[(book, lesson_no)]:
+            ch = k["character"]
+            learned_kanji.add(ch)
+            note_parts = [f"vi={k['vi_status']}"]
+            if ch in legacy_b1_b6:
+                note_parts.append("legacy_b1_b6")
+            rows.append(
+                {
+                    "book": book,
+                    "lesson_no": lesson_no,
+                    "slot_type": "kanji",
+                    "kb_id": k["kb_id"],
+                    "display": ch,
+                    "reading": ",".join(k["onyomi"][:2] + k["kunyomi"][:2]),
+                    "role": "primary",
+                    "note": ";".join(note_parts),
+                }
+            )
+        for g in g_slots[(book, lesson_no)]:
+            rows.append(
+                {
+                    "book": book,
+                    "lesson_no": lesson_no,
+                    "slot_type": "grammar",
+                    "kb_id": g["kb_id"],
+                    "display": g["pattern"],
+                    "reading": g["romaji"],
+                    "role": "primary",
+                    "note": "",
+                }
+            )
+        for v in v_slots[(book, lesson_no)]:
+            unlearned: list[str] = []
+            prev_ch = ""
+            for ch in v["word"]:
+                if (_is_kanji_char(ch) and ch not in learned_kanji) or (
+                    ch == "々" and prev_ch and _is_kanji_char(prev_ch) and prev_ch not in learned_kanji
+                ):
+                    unlearned.append(ch)
+                prev_ch = ch
+            note = f"needs_furigana:{''.join(dict.fromkeys(unlearned))}" if unlearned else ""
+            rows.append(
+                {
+                    "book": book,
+                    "lesson_no": lesson_no,
+                    "slot_type": "vocab",
+                    "kb_id": v["kb_id"],
+                    "display": v["word"],
+                    "reading": v["reading"],
+                    "role": "primary",
+                    "note": note,
+                }
+            )
+    return rows
+
+
 def _write_coverage_report(
-    path: Path, payload: dict[str, Any], allocation_rows: list[dict[str, Any]]
+    path: Path,
+    payload: dict[str, Any],
+    allocation_rows: list[dict[str, Any]],
+    n4_allocation_rows: list[dict[str, Any]] | None = None,
 ) -> None:
     raw = payload["counts"]["raw"]
     can = payload["counts"]["canonical"]
@@ -810,6 +975,26 @@ def _write_coverage_report(
             "",
         ]
     )
+    if n4_allocation_rows is not None:
+        n4_counts: dict[str, int] = defaultdict(int)
+        n4_needs_furi = 0
+        n4_legacy_overlap = 0
+        for r in n4_allocation_rows:
+            n4_counts[r["slot_type"]] += 1
+            if r["note"].startswith("needs_furigana:"):
+                n4_needs_furi += 1
+            if "legacy_b1_b6" in r["note"]:
+                n4_legacy_overlap += 1
+        lines.extend(
+            [
+                "## 5. N4 Allocation (Books 7–12, 48 lessons)",
+                "",
+                f"- Kanji allocated: **{n4_counts['kanji']}** (ceiling: 5/lesson; legacy B1–B6 overlap flagged: {n4_legacy_overlap})",
+                f"- Grammar allocated: **{n4_counts['grammar']}** (ceiling: 4/lesson)",
+                f"- Vocab allocated: **{n4_counts['vocab']}** (`needs_furigana`: {n4_needs_furi})",
+                "",
+            ]
+        )
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
