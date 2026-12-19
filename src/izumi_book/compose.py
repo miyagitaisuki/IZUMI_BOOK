@@ -84,7 +84,8 @@ _TAIL_RE = re.compile(
     r"\s*(♪\s?\d+-\d+(?:\s*[–-]\s*♪?\s?\d+-\d+)?|[①②③]\s*(?:Cơ bản|Vận dụng|Giao tiếp))\s*$"
 )
 _CAPTION_RE = re.compile(r"^Hình\s+\d+[.\-]\d+\s*[:：]")
-_GREEN_HEADS = ("Mục tiêu bài học", "Từ vựng của bài")
+_GREEN_HEADS = ("Từ vựng của bài",)
+_DEFAULT_BLUE_COLORS = {BLUE_DARK, BLUE, LEGACY_BLUE}
 
 
 # --- helpers ----------------------------------------------------------------------------------
@@ -123,7 +124,14 @@ def split_tails(text: str) -> tuple[str, list[str]]:
     return text, tails
 
 
-def write_rich(p, block: dict, check: bool = True, bold: bool | None = None, color: str | None = None):
+def write_rich(
+    p,
+    block: dict,
+    check: bool = True,
+    bold: bool | None = None,
+    color: str | None = None,
+    remap_blue_to: str | None = None,
+):
     text, tails = split_tails(block["text"])
     runs = block.get("runs")
     if runs and "".join(r[0] for r in runs) == block["text"]:
@@ -134,8 +142,13 @@ def write_rich(p, block: dict, check: bool = True, bold: bool | None = None, col
             if not part:
                 break
             italic = True if fmt.get("i") and not _CJK_RE.search(part) else None
+            run_color = fmt.get("color")
+            if remap_blue_to and run_color in _DEFAULT_BLUE_COLORS:
+                run_color = remap_blue_to
+            elif block.get("style") == "GT_LessonGoal" and "◆" in part and run_color in (GREEN_ACCENT, GREEN_DARK):
+                run_color = BLUE
             gb.add_text(p, part, bold=True if fmt.get("b") else bold, italic=italic,
-                        color=fmt.get("color") or color, check=False)
+                        color=run_color or color, check=False)
         if check:
             gb.check_text(text)
     else:
@@ -197,7 +210,7 @@ def _is_vn_culture_box(paras: list[dict]) -> bool:
     if not paras:
         return False
     first = _strip_ruby(paras[0]["text"]).strip()
-    return first.startswith("【Văn hóa") or first.startswith("Văn hóa ")
+    return first.startswith(("【Văn hóa", "Văn hóa "))
 
 
 def classify_table(block: dict) -> str:
@@ -247,6 +260,7 @@ def _new_table(doc, rows: int, widths):
 
 
 def _render_banner(doc, block):
+    gb.set_active_role("grammar")
     left, right = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_BANNER)
     m = _LESSON_RE.search(_cell_text(left))
@@ -388,7 +402,8 @@ def _render_placeholder(doc, block):
     for p in _fill_cell(cell, data, "GT_Placeholder", style="GT_Placeholder"):
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     gb.shade(cell, PLACEHOLDER_FILL)
-    gb.cell_borders(cell, top=(12, GRADIENT_GEMINI[0]), bottom=(4, HAIRLINE), left=(4, HAIRLINE), right=(4, HAIRLINE))
+    role = gb.current_role()
+    gb.cell_borders(cell, top=(12, role["accent"]), bottom=(4, HAIRLINE), left=(4, HAIRLINE), right=(4, HAIRLINE))
     gb.cell_margins(cell, 60, 60, 160, 160)
     _valign(cell)
     _min_height(t.rows[0], height)
@@ -530,7 +545,9 @@ def _data_role(rows: list[list[dict]], fills: list[str | None]) -> dict[str, str
         return ROLES["vocab"]
     if any(f in (AMBER_WASH, "FEF7E0") for f in fills):
         return ROLES["dialogue"]
-    return ROLES["grammar"]
+    if any(f == ROLES["alert"]["pastel"] for f in fills):
+        return ROLES["alert"]
+    return gb.current_role()
 
 
 def _render_data(doc, block):
@@ -539,7 +556,8 @@ def _render_data(doc, block):
     fills = [c.get("fill") for c in rows[0] if _cell_text(c)]
     header = len(rows) > 1 and ncols > 1 and bool(fills) and all(f in _LIGHT_FILLS for f in fills)
     toc = not header and ncols == 3 and bool(_LESSON_RE.search(_strip_ruby(_cell_text(rows[0][0]))))
-    role = _data_role(rows, fills) if header else ROLES["grammar"]
+    role = ROLES["grammar"] if toc else (_data_role(rows, fills) if header else gb.current_role())
+    remap_blue = role["dark"] if not toc and role != ROLES["grammar"] else None
     t = _new_table(doc, len(rows), COLUMNS_TOC if toc else column_widths(block, ncols))
     labels = [_measure(_cell_text(r[0])) for r in rows[1 if header else 0:] if _cell_text(r[0])]
     label_col = ncols >= 3 and bool(labels) and sorted(labels)[len(labels) // 2] <= 24
@@ -558,7 +576,14 @@ def _render_data(doc, block):
             pad = 75 if toc else 55
             gb.cell_margins(cell, pad, pad, 100, 100)
             if header and ri == 0:
-                ps = _fill_cell(cell, data, "GT_TableHead", style="GT_TableHead", color=role["dark"])
+                ps = _fill_cell(
+                    cell,
+                    data,
+                    "GT_TableHead",
+                    style="GT_TableHead",
+                    color=role["dark"],
+                    remap_blue_to=remap_blue,
+                )
                 gb.shade(cell, role["pastel"])
                 gb.cell_borders(cell, top=(18, role["accent"]), bottom=(8, role["accent"]))
             else:
@@ -567,6 +592,8 @@ def _render_data(doc, block):
                     fmt = {"color": (BLUE_DARK, None, GREY)[cur], "bold": True if cur == 0 else None}
                 elif cur == 0 and label_col:
                     fmt = {"bold": True, "color": role["dark"]}
+                if remap_blue:
+                    fmt["remap_blue_to"] = remap_blue
                 ps = _fill_cell(cell, data, "GT_TOC" if toc else "GT_TableText",
                                 style="GT_TOC" if toc else None, **fmt)
                 if data.get("fill"):
@@ -608,6 +635,7 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
         jp, vn = split_title(text)
         if lesson_title:
             return gb.lesson_title(doc, jp, vn)
+        gb.set_active_role("grammar")
         p = gb.para(doc, style, jp)
         if vn:
             gb.add_text(p, "　" + vn, size=14.5, bold=False, color=BLUE_DARK, vn_font=FONT_VN_LIGHT)
@@ -628,13 +656,22 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
         return p
     if _CAPTION_RE.match(text):
         return gb.para(doc, "GT_Caption", text)
+    active_role = gb.current_role()
     color = None
-    if style == "GT_SubHead" and text.startswith(_GREEN_HEADS):
-        color = GREEN_DARK
+    remap_blue = active_role["dark"] if gb.current_role_key() != "grammar" and style not in ("GT_TOC", "GT_Caption") else None
+    if style == "GT_SubHead":
+        color = GREEN_DARK if text.startswith(_GREEN_HEADS) else active_role["dark"]
+        remap_blue = color
     elif style == "GT_Example" and _strip_ruby(text).lstrip().startswith("例"):
-        color = BLUE_DARK
-    p = write_rich(gb.para(doc, style), {**block, "text": text},
-                   check=not _is_placeholder(style, text), color=color)
+        color = active_role["dark"]
+        remap_blue = color
+    p = write_rich(
+        gb.para(doc, style),
+        {**block, "text": text},
+        check=not _is_placeholder(style, text),
+        color=color,
+        remap_blue_to=remap_blue,
+    )
     if style == "GT_SubHead":
         plain = _strip_ruby(text).strip()
         icon_name = None
