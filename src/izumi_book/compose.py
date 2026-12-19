@@ -213,10 +213,15 @@ def classify_table(block: dict) -> str:
         if len(first) == 1:
             if fills[0] in _PH_FILLS:
                 return "placeholder"
-            if fills[0] in _LIGHT_FILLS:
-                return "pattern"
             paras = _cell_paras(first[0])
             styles = {p.get("style") for p in paras}
+            first_style = paras[0].get("style") if paras else None
+            if fills[0] == ROLES["alert"]["pastel"] and first_style in ("GT_Body", "GT_TableText", None):
+                # Alert-wash callout written as plain body text (e.g. "◆ ..." warning/explanation):
+                # keep its semantic note box (red alert) instead of the blue grammar pattern box.
+                return "note"
+            if fills[0] in _LIGHT_FILLS:
+                return "pattern"
             if len(paras) == 1 and styles == {"GT_SubHead"}:
                 return "heading"
             if _is_vn_culture_box(paras) and not _is_japanese_passage(paras):

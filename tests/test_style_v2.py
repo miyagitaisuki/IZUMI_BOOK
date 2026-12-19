@@ -87,3 +87,19 @@ def test_compose_classify_table_accepts_both_legacy_and_v2_fills():
     assert classify_table({"rows": [[cell("第1課", None), cell("B À I  1", None)]]}) == "banner"
     assert classify_table({"rows": [[cell("本", design.LEGACY_BLUE_LIGHT), cell("BẢN")]]}) == "kanji"
     assert classify_table({"rows": [[cell("本", design.GREEN_WASH), cell("BẢN")]]}) == "kanji"
+
+
+def test_alert_wash_body_callout_stays_a_note_box():
+    def block(*paras, fill):
+        return {"rows": [[{"fill": fill, "span": 1, "paras": list(paras)}]]}
+
+    body_alert = block(
+        {"style": "GT_Body", "text": "◆ 〜中（きょう中に）： Gắn sau danh từ chỉ thời gian"},
+        {"style": "GT_Note", "text": "Giải thích tiếng Việt"},
+        fill=design.RED_WASH,
+    )
+    assert classify_table(body_alert) == "note"
+    heading_alert = block({"style": "GT_SubHead", "text": "Luyện đọc văn bản Hán tự"}, fill=design.RED_WASH)
+    assert classify_table(heading_alert) == "pattern"
+    grammar_pattern = block({"style": "GT_Body", "text": "〔N₁ は N₂ の ...〕"}, fill=design.BLUE_LIGHT)
+    assert classify_table(grammar_pattern) == "pattern"
