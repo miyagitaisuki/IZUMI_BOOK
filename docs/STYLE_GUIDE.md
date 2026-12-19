@@ -73,7 +73,7 @@ Triển khai trong Wave 3 (`n3_builder.py`), giữ nguyên 14 tiêu chí kỹ th
 3. `3 文法・使い分け`: Ngữ pháp gắn nhãn văn phong (`【硬い表現】`, `【話し言葉】`, `【書き・話し両方】`).
 4. `4 使い分け・表現ノート`: Bảng đối chiếu cấu trúc dễ nhầm (`◯` / `×`).
 5. `5 実践れんしゅう`: Bổ sung bài tập dấu sao `★` và ngữ pháp đoạn văn (`文章の文法`).
-6. `6 よみかき`: 5 thẻ Kanji 48pt + Từ đồng âm `同音異義語` + Hộp chiến thuật đọc hiểu `読解のポイント`.
+6. `6 よみかき`: 5–6 thẻ Kanji 48pt (3 bài × 6 + 5 bài × 5 = 43 Kanji/cuốn theo `n3_allocation.csv`) + Từ đồng âm `同音異義語` + Hộp chiến thuật đọc hiểu `読解のポイント`.
 7. `7 まとめのれんしゅう`: Quét thông tin (`情報検索`) & Thảo luận quan điểm.
 8. `8 ぶんか`: Văn hóa công sở & xã hội Nhật Bản hiện đại.
 9. `9 じこひょうか`: Bảng 4 cột khớp 4 mục tiêu Can-do.

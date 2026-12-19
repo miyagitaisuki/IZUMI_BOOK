@@ -8,6 +8,7 @@ engine (``builder.py``, ``postprocess.py``, ``qc.py``).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,24 @@ N3_ALLOWED_REGISTERS: tuple[str, ...] = (
     "【話し言葉】",
     "【書き・話し両方】",
 )
+
+_REGISTER_RUBY: dict[str, str] = {
+    "【硬い表現】": "【硬{かた}い表現{ひょうげん}】",
+    "【話し言葉】": "【話{はな}し言葉{ことば}】",
+    "【書き・話し両方】": "【書{か}き・話{はな}し両方{りょうほう}】",
+}
+
+_SECTION_JP_RUBY: dict[int, str] = {
+    1: "本文{ほんぶん}・かいわ",
+    2: "語彙{ごい}・連語{れんご}",
+    3: "文法{ぶんぽう}・使{つか}い分{わ}け",
+    4: "使{つか}い分{わ}け・表現{ひょうげん}ノート",
+    5: "実践{じっせん}れんしゅう",
+    6: "よみかき",
+    7: "まとめのれんしゅう",
+    8: "ぶんか",
+    9: "じこひょうか",
+}
 
 N3_SECTIONS: tuple[N3LessonSection, ...] = (
     N3LessonSection.CONTEXT_AND_DIALOGUE,
@@ -246,10 +265,16 @@ def validate_n3_lesson(
         errors.append(f"book_no {lesson.book_no} outside N3 range 13-21")
     if not (1 <= lesson.lesson_no <= N3_LESSONS_PER_BOOK):
         errors.append(f"lesson_no {lesson.lesson_no} outside 1-{N3_LESSONS_PER_BOOK}")
+    if not lesson.title_jp.strip():
+        errors.append(f"lesson {lesson.book_no}.{lesson.lesson_no}: title_jp must not be empty")
     if len(lesson.goals) != N3_GOALS_PER_LESSON:
         errors.append(
             f"lesson {lesson.book_no}.{lesson.lesson_no}: expected {N3_GOALS_PER_LESSON} "
             f"Can-do goals, got {len(lesson.goals)}"
+        )
+    elif any(not g.strip() for g in lesson.goals):
+        errors.append(
+            f"lesson {lesson.book_no}.{lesson.lesson_no}: Can-do goals must not contain empty strings"
         )
     if len(lesson.grammar_points) > grammar_ceiling:
         errors.append(
@@ -299,8 +324,16 @@ def validate_n3_book(
         errors.append(f"book_no {book.book_no} outside N3 range 13-21")
     if book.audio_engine != "aivis":
         errors.append(f"audio_engine must be 'aivis', got {book.audio_engine!r}")
+    if not book.title.strip():
+        errors.append(f"book {book.book_no}: title must not be empty")
+    if not book.lessons:
+        errors.append(f"book {book.book_no}: lessons must not be empty")
     seen_kanji: set[str] = set()
+    seen_lessons: set[int] = set()
     for lesson in book.lessons:
+        if lesson.lesson_no in seen_lessons:
+            errors.append(f"duplicate lesson_no {lesson.lesson_no} within book {book.book_no}")
+        seen_lessons.add(lesson.lesson_no)
         errors.extend(
             validate_n3_lesson(
                 lesson, kanji_ceiling=kanji_ceiling, grammar_ceiling=grammar_ceiling
@@ -319,7 +352,7 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 1 本文・かいわ
     s1 = N3_SECTION_SPECS[0]
-    gb.section(doc, s1.number, s1.label_jp, s1.label_vn)
+    gb.section(doc, s1.number, _SECTION_JP_RUBY[s1.number], s1.label_vn)
     if lesson.audio_code:
         p = gb.para(doc, "GT_Body", "")
         gb.audio(p, lesson.audio_code)
@@ -330,12 +363,12 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 2 語彙・連語
     s2 = N3_SECTION_SPECS[1]
-    gb.section(doc, s2.number, s2.label_jp, s2.label_vn)
+    gb.section(doc, s2.number, _SECTION_JP_RUBY[s2.number], s2.label_vn)
     if lesson.vocab_items:
         rows = [[v.group, v.word, v.meaning_vi, v.collocation] for v in lesson.vocab_items]
         gb.grid_table(
             doc,
-            ["Nhóm", "ことば", "Nghĩa", "連語・類義語"],
+            ["Nhóm", "ことば", "Nghĩa", "連語{れんご}・類義語{るいぎご}"],
             rows,
             [2.4, 4.5, 4.8, 5.0],
             role_key="vocab",
@@ -348,10 +381,11 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 3 文法・使い分け
     s3 = N3_SECTION_SPECS[2]
-    gb.section(doc, s3.number, s3.label_jp, s3.label_vn)
+    gb.section(doc, s3.number, _SECTION_JP_RUBY[s3.number], s3.label_vn)
     for idx, g in enumerate(lesson.grammar_points, 1):
         cell = gb.box(doc, "pattern")
-        gb.para(cell, "GT_SubHead", f"{idx}. {g.pattern}  {g.register}")
+        reg_label = _REGISTER_RUBY.get(g.register, g.register)
+        gb.para(cell, "GT_SubHead", f"{idx}. {g.pattern}  {reg_label}")
         gb.para(cell, "GT_Body", g.meaning_vi)
         for jp, vi in g.examples:
             gb.para(cell, "GT_Body", f"・{jp}")
@@ -362,7 +396,7 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 4 使い分け・表現ノート
     s4 = N3_SECTION_SPECS[3]
-    gb.section(doc, s4.number, s4.label_jp, s4.label_vn)
+    gb.section(doc, s4.number, _SECTION_JP_RUBY[s4.number], s4.label_vn)
     if lesson.contrast_rows:
         rows = [
             [c.pattern_pair, f"◯ {c.correct_example}", f"× {c.wrong_example}", c.explanation_vi]
@@ -378,39 +412,43 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 5 実践れんしゅう
     s5 = N3_SECTION_SPECS[4]
-    gb.section(doc, s5.number, s5.label_jp, s5.label_vn)
+    gb.section(doc, s5.number, _SECTION_JP_RUBY[s5.number], s5.label_vn)
     if lesson.star_drills:
         gb.subhead(doc, "A. Bài tập dấu sao (★)")
         for item in lesson.star_drills:
             gb.para(doc, "GT_Body", item)
     if lesson.passage_drills:
-        gb.subhead(doc, "B. Ngữ pháp đoạn văn (文章の文法)")
+        gb.subhead(doc, "B. Ngữ pháp đoạn văn (文章{ぶんしょう}の文法{ぶんぽう})")
         for item in lesson.passage_drills:
             gb.para(doc, "GT_Body", item)
 
     # 6 よみかき
     s6 = N3_SECTION_SPECS[5]
-    gb.section(doc, s6.number, s6.label_jp, s6.label_vn)
+    gb.section(doc, s6.number, _SECTION_JP_RUBY[s6.number], s6.label_vn)
     if lesson.kanji_cards:
-        gb.subhead(doc, "Ⅰ 漢字")
+        gb.subhead(doc, "Ⅰ 漢字{かんじ}")
         rows = [
             [
-                k.char,
+                "",  # single target kanji rendered below with check=False (it is the target itself)
                 " / ".join(k.onyomi) or "—",
                 " / ".join(k.kunyomi) or "—",
                 k.meaning_vi,
+                "\n".join(f"{w}（{r}）: {vi}" for w, r, vi in k.words) or "—",
             ]
             for k in lesson.kanji_cards
         ]
-        gb.grid_table(
+        kanji_tbl = gb.grid_table(
             doc,
-            ["漢字", "音読み", "訓読み", "Nghĩa"],
+            ["漢字{かんじ}", "音読{おんよ}み", "訓読{くんよ}み", "Nghĩa", "Từ ghép"],
             rows,
-            [2.0, 4.0, 4.7, 6.0],
+            [1.6, 3.0, 3.2, 3.9, 5.0],
             role_key="kanji",
         )
+        for r_idx, k in enumerate(lesson.kanji_cards, start=1):
+            cell_p = kanji_tbl.cell(r_idx, 0).paragraphs[0]
+            gb.add_text(cell_p, k.char, bold=True, check=False)
     if lesson.homophones:
-        gb.subhead(doc, "Ⅱ 同音異義語")
+        gb.subhead(doc, "Ⅱ 同音異義語{どうおんいぎご}")
         rows = [[w, r, vi] for w, r, vi in lesson.homophones]
         gb.grid_table(
             doc,
@@ -421,15 +459,15 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
         )
     if lesson.reading_strategy:
         cell = gb.box(doc, "note")
-        gb.para(cell, "GT_SubHead", "読解のポイント")
+        gb.para(cell, "GT_SubHead", "読解{どっかい}のポイント")
         for tip in lesson.reading_strategy:
             gb.para(cell, "GT_Body", f"・{tip}")
 
     # 7 まとめのれんしゅう
     s7 = N3_SECTION_SPECS[6]
-    gb.section(doc, s7.number, s7.label_jp, s7.label_vn)
+    gb.section(doc, s7.number, _SECTION_JP_RUBY[s7.number], s7.label_vn)
     if lesson.info_search_prompt:
-        gb.subhead(doc, "A. 情報検索")
+        gb.subhead(doc, "A. 情報検索{じょうほうけんさく}")
         gb.para(doc, "GT_Body", lesson.info_search_prompt)
     if lesson.discussion_prompts:
         gb.subhead(doc, "B. Thảo luận quan điểm")
@@ -438,7 +476,7 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 8 ぶんか
     s8 = N3_SECTION_SPECS[7]
-    gb.section(doc, s8.number, s8.label_jp, s8.label_vn)
+    gb.section(doc, s8.number, _SECTION_JP_RUBY[s8.number], s8.label_vn)
     gb.culture_box(
         doc,
         lesson.culture_title or "Văn hóa công sở & xã hội Nhật Bản",
@@ -449,7 +487,7 @@ def render_n3_lesson(doc: Any, lesson: N3LessonData) -> None:
 
     # 9 じこひょうか
     s9 = N3_SECTION_SPECS[8]
-    gb.section(doc, s9.number, s9.label_jp, s9.label_vn)
+    gb.section(doc, s9.number, _SECTION_JP_RUBY[s9.number], s9.label_vn)
     gb.self_eval_table(doc, lesson.goals)
 
 
@@ -465,13 +503,25 @@ def build_n3_booklet_docx(
         raise ValueError("N3 book validation failed:\n- " + "\n- ".join(errors))
 
     gb.reset_state()
-    gb.set_book_title(book.title)
+    brand_title = book.title if "IZUMI BOOK" in book.title else f"IZUMI BOOK · {book.title}"
+    gb.set_book_title(brand_title)
     doc = gb.setup_document()
     for idx, lesson in enumerate(book.lessons):
-        if idx > 0:
-            gb.page_break(doc)
+        gb.set_lesson(lesson.lesson_no, {})
+        footer_text = f"{brand_title} · 第{lesson.lesson_no}課"
+        gb.start_section(
+            doc,
+            footer_text,
+            lesson_no=lesson.lesson_no,
+            first=(idx == 0),
+        )
         render_n3_lesson(doc, lesson)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     save_docx(doc, out_path)
+    warnings_path = out_path.parent / "build_warnings.json"
+    warnings_path.write_text(
+        json.dumps(list(gb.WARNINGS), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     return out_path
