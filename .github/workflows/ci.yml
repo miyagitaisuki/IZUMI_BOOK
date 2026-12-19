@@ -5,21 +5,128 @@ on:
     branches: ["main"]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  verify:
+  # G1 + G2: Public Repository Guardrails & Python Tests
+  python-verify:
+    name: Python Guardrails & Pytest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
       - name: Install package
         run: python -m pip install -e ".[dev]"
-      - name: Public repo guardrails
+      - name: Public repo guardrails (R05)
         run: python scripts/check_public_guardrails.py
+      - name: Ruff lint (advisory until Python cleanup PR fixes pre-existing issues)
+        continue-on-error: true
+        run: ruff check src tests scripts
       - name: Run pytest
         run: pytest -q
-      - name: CLI smoke test (sample build + QC)
+
+  # G4 + G9: Rust Formatting & Strict Production Clippy
+  rust-lint:
+    name: Rust Fmt & Strict Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Strict Clippy on production code (G9)
         run: |
-          python examples/sample_lesson/build_sample_lesson.py --out /tmp/izumi_sample.docx --contracts-dir /tmp/izumi_contracts
-          python -m izumi_book qc /tmp/izumi_sample.docx --require-brand "IZUMI BOOK"
+          cargo clippy --workspace --lib --bins --locked -- \
+            -D warnings \
+            -D clippy::unwrap_used \
+            -D clippy::expect_used \
+            -D clippy::panic \
+            -D clippy::todo \
+            -D clippy::unimplemented \
+            -D clippy::redundant_clone \
+            -D clippy::clone_on_ref_ptr \
+            -D clippy::dbg_macro
+      - name: Clippy on all targets (including tests)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  # G5 + G8: Cross-Platform Rust Tests (includes Design-Token SHA-256 lock & negative XML tests)
+  rust-test:
+    name: Rust Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+
+  # G6: Dependency Security & License Boundary (blocks GPL/AGPL in core)
+  rust-deny:
+    name: Cargo Deny (Licenses & Bans)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check bans, licenses, and sources
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check bans licenses sources
+      - name: Check security advisories (non-blocking for sudden CVEs)
+        continue-on-error: true
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+
+  # G7: End-to-End DOCX Build & Structured JSON QC Parity (Python vs Rust)
+  parity-smoke:
+    name: End-to-End QC Parity (Python vs Rust)
+    needs: [python-verify, rust-lint, rust-test, rust-deny]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Python package
+        run: python -m pip install -e ".[dev]"
+      - name: Build sample DOCX & contracts
+        run: |
+          python examples/sample_lesson/build_sample_lesson.py \
+            --out /tmp/izumi_sample.docx \
+            --contracts-dir /tmp/izumi_contracts
+      - name: Verify Design-Token SHA-256 & JSON QC Parity
+        run: |
+          cargo run --locked -p izumi-book-cli -- dump-tokens --sha256
+          python -m izumi_book qc /tmp/izumi_sample.docx --require-brand "IZUMI BOOK" --json > /tmp/qc_py.json
+          cargo run --locked -p izumi-book-cli -- qc /tmp/izumi_sample.docx --require-brand "IZUMI BOOK" --json > /tmp/qc_rs.json
+          python -c "
+          import json, sys
+          py = json.load(open('/tmp/qc_py.json', encoding='utf-8'))
+          rs = json.load(open('/tmp/qc_rs.json', encoding='utf-8'))
+          assert py['passed'] is True and rs['passed'] is True, f'FAIL: py={py}, rs={rs}'
+          assert py['errors'] == [] and rs['errors'] == [], f'ERRORS: py={py[\"errors\"]}, rs={rs[\"errors\"]}'
+          assert py['warnings'] == [] and rs['warnings'] == [], f'WARNINGS: py={py[\"warnings\"]}, rs={rs[\"warnings\"]}'
+          print('[PARITY PASS] Python QC and Rust QC both returned passed=True, 0 errors, 0 warnings.')
+          "

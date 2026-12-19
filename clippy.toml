@@ -1,0 +1,6 @@
+# Clippy configuration for IZUMI_BOOK Rust workspace (G9: Rust Reliability & Memory Discipline)
+# Strict unwrap/expect/panic bans apply to production code (--lib --bins),
+# while unit/integration tests remain ergonomic.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
