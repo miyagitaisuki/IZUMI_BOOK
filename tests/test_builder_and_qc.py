@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -49,3 +50,18 @@ def test_qc_cli_ingests_builder_warnings_sidecar(tmp_path, capsys):
     assert main(["qc", str(out_docx)]) == 1
     out = capsys.readouterr().out
     assert "cảnh báo thử" in out
+
+
+def test_qc_cli_is_a_deprecated_wrapper_forwarding_to_rust(tmp_path, capsys):
+    from izumi_book.cli import main
+
+    out_docx = tmp_path / "sample.docx"
+    _, warnings = build_sample(out_docx)
+    assert warnings == []
+    assert main(["qc", str(out_docx), "--json"]) == 0
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert report["passed"] is True and report["errors"] == [] and report["warnings"] == []
+    # The Rust Strict Style v2 report carries whitelist counters the Python gate never had.
+    assert "color_violations" in report["stats"]
+    assert "DEPRECATED" in captured.err and "izumi-book-cli -- qc" in captured.err

@@ -428,8 +428,8 @@ def test_qc_parity_on_sample_document(tmp_path, rust_cli):
         assert extra in rs["stats"]
 
 
-def test_rust_qc_rejects_injected_color_and_font_that_legacy_gate_accepts(tmp_path, rust_cli):
-    """Strict Style v2 whitelists must fail on a forged color/font the legacy Python gate misses."""
+def test_injected_color_and_font_are_rejected_by_rust_and_python_wrapper(tmp_path, rust_cli):
+    """Strict Style v2 whitelists must fail on a forged color/font; `python -m izumi_book qc` forwards."""
     source = _sample_docx(tmp_path)
     forged = tmp_path / "forged.docx"
     with zipfile.ZipFile(source) as zin, zipfile.ZipFile(forged, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -453,9 +453,11 @@ def test_rust_qc_rejects_injected_color_and_font_that_legacy_gate_accepts(tmp_pa
     assert any("Color whitelist" in e and "123456" in e for e in rs["errors"]), rs["errors"]
     assert any("Font whitelist" in e and "Comic Sans MS" in e for e in rs["errors"]), rs["errors"]
 
-    # The legacy Python gate has no design whitelist: this gap is why the Rust gate replaces it.
+    # `python -m izumi_book qc` is a deprecated wrapper forwarding to the Rust gate: same verdict.
     py_code, py = _py_qc_json(forged)
-    assert py_code == 0 and py["passed"] is True and py["errors"] == [], py
+    assert py_code == rs_code == 1
+    assert py["passed"] is False
+    assert py["errors"] == rs["errors"] and py["warnings"] == rs["warnings"]
 
 
 def test_publish_end_to_end_docx_targets(tmp_path, rust_cli):
