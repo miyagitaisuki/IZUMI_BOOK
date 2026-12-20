@@ -11,17 +11,20 @@ Block format v2 (v1 files, without the optional keys, still build):
 """
 from __future__ import annotations
 
+import html
 import io
 import json
+import math
 import re
 from collections.abc import Iterable
 from pathlib import Path
 
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
+from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
+from docx.text.paragraph import Paragraph
 
 from . import builder as gb
 from .design import (
@@ -30,6 +33,7 @@ from .design import (
     AMBER_WASH,
     BLUE,
     BLUE_DARK,
+    BLUE_WASH,
     COLUMNS_AUDIO,
     COLUMNS_BANNER,
     COLUMNS_CHARACTERS,
@@ -562,6 +566,20 @@ def _render_data(doc, block):
     labels = [_measure(_cell_text(r[0])) for r in rows[1 if header else 0:] if _cell_text(r[0])]
     label_col = ncols >= 3 and bool(labels) and sorted(labels)[len(labels) // 2] <= 24
     marks = _mark_columns(rows) if header else set()
+    grammar_summary = (
+        header
+        and ncols == 4
+        and role == ROLES["grammar"]
+        and any(
+            k in _strip_ruby(_cell_text(c)).lower()
+            for c in rows[0]
+            for k in ("cấu trúc", "công thức", "ngữ pháp")
+        )
+    )
+    if grammar_summary:
+        # Match Bảng Mẫu câu Hội thoại trọng tâm (Bảng 3) format & amber palette identically
+        role = ROLES["dialogue"]
+        remap_blue = role["dark"]
     for ri, row in enumerate(rows):
         cur = 0
         for data in row:
@@ -573,7 +591,7 @@ def _render_data(doc, block):
                 cell = cell.merge(t.cell(ri, cur + span - 1))
                 for extra in cell.paragraphs[1:]:
                     extra._p.getparent().remove(extra._p)
-            pad = 75 if toc else 55
+            pad = 75 if (toc or (header and ri == 0)) else 55
             gb.cell_margins(cell, pad, pad, 100, 100)
             if header and ri == 0:
                 ps = _fill_cell(
@@ -585,19 +603,26 @@ def _render_data(doc, block):
                     remap_blue_to=remap_blue,
                 )
                 gb.shade(cell, role["pastel"])
-                gb.cell_borders(cell, top=(18, role["accent"]), bottom=(8, role["accent"]))
+                gb.cell_borders(
+                    cell,
+                    top=(18, role["accent"]),
+                    bottom=(8, role["accent"]),
+                )
             else:
                 fmt = {}
                 if toc:
                     fmt = {"color": (BLUE_DARK, None, GREY)[cur], "bold": True if cur == 0 else None}
-                elif cur == 0 and label_col:
+                elif cur == 0 and (label_col or grammar_summary):
                     fmt = {"bold": True, "color": role["dark"]}
                 if remap_blue:
                     fmt["remap_blue_to"] = remap_blue
                 ps = _fill_cell(cell, data, "GT_TOC" if toc else "GT_TableText",
                                 style="GT_TOC" if toc else None, **fmt)
-                if data.get("fill"):
-                    gb.shade(cell, data["fill"])
+                explicit_fill = data.get("fill")
+                if explicit_fill:
+                    gb.shade(cell, explicit_fill)
+                elif header and not toc and len(rows) >= 4 and ri % 2 == 0:
+                    gb.shade(cell, PLACEHOLDER_FILL)
                 gb.cell_borders(cell, bottom=(4, HAIRLINE))
             if cur in marks or (ri and _cell_text(data) in _MARKS):
                 for p in ps:
@@ -662,9 +687,22 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
     if style == "GT_SubHead":
         color = GREEN_DARK if text.startswith(_GREEN_HEADS) else active_role["dark"]
         remap_blue = color
-    elif style == "GT_Example" and _strip_ruby(text).lstrip().startswith("例"):
-        color = active_role["dark"]
-        remap_blue = color
+    elif style == "GT_Example":
+        is_rei = _strip_ruby(text).lstrip().startswith("例")
+        if is_rei:
+            color = active_role["dark"]
+            remap_blue = color
+        p = gb.para(doc, style)
+        _write_example_para(
+            p,
+            {**block, "text": text},
+            ex_no=block.get("_ex_no"),
+            color=color,
+            remap_blue_to=remap_blue,
+        )
+        if block.get("keep"):
+            p.paragraph_format.keep_with_next = True
+        return p
     p = write_rich(
         gb.para(doc, style),
         {**block, "text": text},
@@ -698,13 +736,498 @@ def render_paragraph(doc, block: dict, lesson_title: bool = False):
     return p
 
 
+_EXAMPLE_DASH_RE = re.compile(r"\s+(?=[—―])|(?<=[。？！?])\s*(?=[—―])")
+_ALREADY_NUM_RE = re.compile(r"^\s*(?:例|\d+[.)．]|[①-⑳]|[A-ZＡ-Ｚ][:：])")
+
+
+def _split_dialogue_example(text: str) -> list[str]:
+    """Split a two-person Q&A example onto separate lines at the em-dash reply marker."""
+    parts = [s.strip() for s in _EXAMPLE_DASH_RE.split(text) if s.strip()]
+    return parts if len(parts) > 1 else [text]
+
+
+def _should_number_grammar_example(text: str) -> bool:
+    plain = _strip_ruby(text).strip()
+    return bool(plain) and not _ALREADY_NUM_RE.match(plain)
+
+
+def _write_example_para(
+    p,
+    blk: dict,
+    ex_no: int | None = None,
+    color: str | None = None,
+    remap_blue_to: str | None = None,
+):
+    text = blk["text"]
+    if ex_no is not None:
+        gb.add_text(p, f"{ex_no}. ", bold=True, color=BLUE_DARK, check=False, vn_font=FONT_VN_SEMIBOLD)
+    parts = _split_dialogue_example(text)
+    if len(parts) == 1:
+        return write_rich(p, blk, check=True, color=color, remap_blue_to=remap_blue_to)
+    for idx, part in enumerate(parts):
+        if idx > 0:
+            p.add_run().add_break()
+            gb.add_text(p, "\u3000", check=False)
+        gb.add_text(p, part, color=color, check=True)
+    return p
+
+
+def _add_highlighted_text(p, text: str, highlight: str | None, size: float, check: bool = True) -> None:
+    """Render text with native w:ruby, highlighting target grammar substring in bold RED + yellow."""
+    if not highlight or highlight not in text:
+        gb.add_text(p, text, size=size, check=check)
+        return
+    idx = text.index(highlight)
+    before, mid, after = text[:idx], highlight, text[idx + len(highlight) :]
+    if before:
+        gb.add_text(p, before, size=size, check=check)
+    before_count = len(p._p)
+    gb.add_text(p, mid, size=size, bold=True, color=RED, check=check)
+    for child in list(p._p)[before_count:]:
+        for r in ([child] if child.tag == qn("w:r") else []) + child.findall(f".//{qn('w:r')}"):
+            rPr = r.find(qn("w:rPr"))
+            if rPr is None:
+                rPr = OxmlElement("w:rPr")
+                r.insert(0, rPr)
+            if rPr.find(qn("w:highlight")) is None:
+                hl = OxmlElement("w:highlight")
+                hl.set(qn("w:val"), "yellow")
+                rPr.append(hl)
+    if after:
+        gb.add_text(p, after, size=size, check=check)
+
+
+def _add_overlay_callout(
+    host_p,
+    doc,
+    bubble: dict,
+    x_cm: float,
+    y_cm: float,
+    w_cm: float,
+    h_cm: float,
+    tail_dir: str,
+    fill_hex: str,
+    border_hex: str,
+    dark_hex: str | None,
+) -> None:
+    """Anchor a semi-opaque DrawingML wedgeEllipseCallout overlay onto a dialogue scene image."""
+    EMU = 360000
+    cx = int(round(w_cm * EMU))
+    cy = int(round(h_cm * EMU))
+    x_emu = int(round(x_cm * EMU))
+    y_emu = int(round(y_cm * EMU))
+    adj1 = 22000 if tail_dir == "down_right" else -22000
+    adj2 = 66000
+    _CALLOUT_ID[0] += 1
+    sid = _CALLOUT_ID[0]
+    speaker = (bubble.get("speaker") or "").strip()
+    descr = html.escape(f"Thoại chủ chốt của {speaker}" if speaker else "Thoại chủ chốt", quote=True)
+
+    drawing_xml = (
+        '<w:drawing '
+        'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" '
+        'relativeHeight="251660288" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        f'<wp:positionH relativeFrom="column"><wp:posOffset>{x_emu}</wp:posOffset></wp:positionH>'
+        f'<wp:positionV relativeFrom="paragraph"><wp:posOffset>{y_emu}</wp:posOffset></wp:positionV>'
+        f'<wp:extent cx="{cx}" cy="{cy}"/>'
+        '<wp:effectExtent l="19050" t="19050" r="19050" b="91440"/>'
+        '<wp:wrapNone/>'
+        f'<wp:docPr id="{sid}" name="DialogueOverlay {sid}" descr="{descr}"/>'
+        '<wp:cNvGraphicFramePr/>'
+        '<a:graphic>'
+        '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '<wps:wsp><wps:cNvSpPr/>'
+        '<wps:spPr>'
+        f'<a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        '<a:prstGeom prst="wedgeEllipseCallout">'
+        '<a:avLst>'
+        f'<a:gd name="adj1" fmla="val {adj1}"/>'
+        f'<a:gd name="adj2" fmla="val {adj2}"/>'
+        '</a:avLst>'
+        '</a:prstGeom>'
+        f'<a:solidFill><a:srgbClr val="{fill_hex}"><a:alpha val="93000"/></a:srgbClr></a:solidFill>'
+        f'<a:ln w="12700"><a:solidFill><a:srgbClr val="{border_hex}"/></a:solidFill></a:ln>'
+        '</wps:spPr>'
+        '<wps:txbx><w:txbxContent/></wps:txbx>'
+        '<wps:bodyPr rot="0" vert="horz" wrap="square" '
+        'lIns="36576" tIns="27432" rIns="36576" bIns="27432" anchor="ctr">'
+        '<a:spAutoFit/>'
+        '</wps:bodyPr>'
+        '</wps:wsp>'
+        '</a:graphicData>'
+        '</a:graphic>'
+        '</wp:anchor>'
+        '</w:drawing>'
+    )
+    drawing_el = parse_xml(drawing_xml)
+    txbx_content = drawing_el.find(f".//{qn('w:txbxContent')}")
+    p_el = OxmlElement("w:p")
+    txbx_content.append(p_el)
+    p = Paragraph(p_el, host_p._parent)
+    p.style = doc.styles["GT_Example"]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.left_indent = Cm(0)
+    p.paragraph_format.right_indent = Cm(0)
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.line_spacing = 1.0
+    if speaker:
+        gb.add_text(p, f"{speaker}：", size=7.5, bold=True, color=dark_hex, check=False)
+    _add_highlighted_text(p, bubble["text"], bubble.get("highlight"), size=7.5, check=True)
+    host_p.add_run()._r.append(drawing_el)
+
+
+# Fixed per-character speech-bubble palette: (soft_fill, border_hex, text_hex=None/black)
+# Nagi: vàng viền / chữ đen | Fumi: xanh dương viền / chữ đen | Hana: cam viền / chữ đen | Izumi: tím viền / chữ đen
+_CHARACTER_BUBBLE_PALETTE: dict[str, tuple[str, str, str | None]] = {
+    "なぎ": ("FEFCE8", "EAB308", None),
+    "nagi": ("FEFCE8", "EAB308", None),
+    "ふみ": ("EEF4FE", "1A73E8", None),
+    "fumi": ("EEF4FE", "1A73E8", None),
+    "はな": ("FFF4EC", "F26D21", None),
+    "hana": ("FFF4EC", "F26D21", None),
+    "いずみ": ("F5F0FF", "7E3AF2", None),
+    "izumi": ("F5F0FF", "7E3AF2", None),
+    "ジョン": ("E6F4EA", "188038", None),
+    "john": ("E6F4EA", "188038", None),
+}
+
+
+def _bubble_palette(speaker: str, fallback_tone: str = "grammar") -> tuple[str, str, str | None]:
+    key = (speaker or "").strip().lower()
+    for token, pal in _CHARACTER_BUBBLE_PALETTE.items():
+        if token in key:
+            return pal
+    fill_hex, accent_hex, _ = _SPOT_TONES.get(fallback_tone, _SPOT_TONES["grammar"])
+    return (fill_hex, accent_hex, None)
+
+
 def render_image(doc, block: dict, base_dir: Path):
+    from PIL import Image
+
     p = gb.para(doc, "GT_Figure")
-    width = Cm(min(block.get("w_cm") or 13.5, CONTENT_W))
-    pic = p.add_run().add_picture(str(base_dir / block["src"]), width=width)
+    src_str = str(block["src"])
+    img_path = base_dir / src_str
+    raw_w = block.get("w_cm") or 13.5
+
+    # Match KanjiVG stroke-order box size 1:1 with the 1.4 x 1.4 cm writing practice boxes
+    if "kanji_stroke_" in src_str and img_path.exists():
+        with Image.open(img_path) as im_check:
+            iw, _ih = im_check.size
+        w_cm = min((iw / 109.0) * KANJI_BOX_CM, CONTENT_W)
+    elif gb.current_role_key() == "dialogue" and raw_w >= 11.0:
+        w_cm = 9.8
+    else:
+        w_cm = min(raw_w, CONTENT_W)
+    pic = p.add_run().add_picture(str(img_path), width=Cm(w_cm))
     if block.get("alt"):
         pic._inline.docPr.set("descr", block["alt"])
+
+    overlays = block.get("overlay_bubbles") or []
+    if overlays:
+        img_left = (CONTENT_W - w_cm) / 2.0
+        b_w = 4.45
+        b_h = 1.75
+        for idx, bub in enumerate(overlays[:2]):
+            pos = bub.get("pos") or ("left" if idx == 0 else "right")
+            fill_hex, border_hex, text_hex = _bubble_palette(bub.get("speaker") or "", bub.get("tone") or "grammar")
+            if pos == "right":
+                x_cm = min(CONTENT_W - b_w - 0.2, img_left + w_cm - b_w + 1.50)
+                tail_dir = "down_left"
+            else:
+                x_cm = max(0.2, img_left - 1.50)
+                tail_dir = "down_right"
+            _add_overlay_callout(p, doc, bub, x_cm, 0.10, b_w, b_h, tail_dir, fill_hex, border_hex, text_hex)
     return p
+
+
+COLUMNS_EXAMPLE_SPOT_SOLO = (8.7, 5.2, 2.8)
+COLUMNS_EXAMPLE_SPOT_DUO = (8.7, 4.0, 4.0)
+COLUMNS_EXAMPLE_SPOT = COLUMNS_EXAMPLE_SPOT_DUO
+
+_SPOT_TONES = {
+    "grammar": (BLUE_WASH, BLUE, BLUE_DARK),
+    "dialogue": (AMBER_WASH, AMBER_ACCENT, AMBER_DARK),
+    "vocab": (GREEN_WASH, GREEN_ACCENT, GREEN_DARK),
+}
+
+_CALLOUT_ID = [6000]
+
+
+def _set_cell_valign(cell, val: str = "center") -> None:
+    tcPr = cell._tc.get_or_add_tcPr()
+    for old in tcPr.findall(qn("w:vAlign")):
+        tcPr.remove(old)
+    va = OxmlElement("w:vAlign")
+    va.set(qn("w:val"), val)
+    tcPr.append(va)
+
+
+def _set_row_cant_split(row) -> None:
+    trPr = row._tr.get_or_add_trPr()
+    if trPr.find(qn("w:cantSplit")) is None:
+        trPr.append(OxmlElement("w:cantSplit"))
+
+
+def _place_spot_portrait(cell, img_path: Path, alt: str, max_w_cm: float, max_h_cm: float, valign: str) -> None:
+    from PIL import Image
+
+    gb.cell_margins(cell, 10, 10, 10, 10)
+    _set_cell_valign(cell, valign)
+    p = cell.paragraphs[0]
+    p.style = cell.part.styles["GT_Figure"]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    with Image.open(img_path) as im_check:
+        iw, ih = im_check.size
+    ratio = iw / max(ih, 1)
+    w_cm = min(max_w_cm, max_h_cm * ratio)
+    pic = p.add_run().add_picture(str(img_path), width=Cm(w_cm))
+    if alt:
+        pic._inline.docPr.set("descr", alt)
+
+
+def _add_oval_callout(
+    host_p,
+    parent_cell,
+    doc,
+    turn: dict,
+    tail_dir: str,
+    fill_hex: str,
+    border_hex: str,
+    dark_hex: str,
+    max_w_cm: float = 4.9,
+    min_w_cm: float = 3.8,
+    font_pt: float = 8.5,
+) -> None:
+    """Insert a compact inline MS Word DrawingML wedgeEllipseCallout with native w:ruby furigana."""
+    EMU = 360000
+    speaker = (turn.get("speaker") or "").strip()
+    extra_texts = list(turn.get("extra_texts") or [])
+    lead = f"{speaker}：" if speaker else ""
+    raw_units = _measure(lead + turn["text"])
+    for ex in extra_texts:
+        raw_units = max(raw_units, _measure(ex))
+
+    # Scale width/height tightly for compact half-page vignette (accepting smaller 7.8-8.5pt font)
+    char_cm = 0.168 * (font_pt / 8.5)
+    ideal_w = (raw_units * char_cm) / 0.70 + 0.85
+    w_cm = max(min_w_cm, min(max_w_cm, ideal_w))
+    eff_text_w = w_cm * 0.65
+    est_lines = max(1, math.ceil((raw_units * char_cm) / max(eff_text_w, 1.0))) + len(extra_texts)
+    if est_lines == 1:
+        h_cm = 1.30
+    elif est_lines == 2:
+        h_cm = 1.80
+    else:
+        h_cm = 2.30
+
+    cx = int(round(w_cm * EMU))
+    cy = int(round(h_cm * EMU))
+    eff_l = eff_r = eff_t = eff_b = 19050
+    if tail_dir == "left":
+        adj1, adj2 = -64000, 4000
+        eff_l = int(round(cx * 0.16))
+    elif tail_dir == "right":
+        adj1, adj2 = 64000, 4000
+        eff_r = int(round(cx * 0.16))
+    elif tail_dir == "down_right":
+        adj1, adj2 = 10000, 68000
+        eff_b = int(round(cy * 0.22))
+    elif tail_dir == "down_left":
+        adj1, adj2 = -10000, 68000
+        eff_b = int(round(cy * 0.22))
+    else:
+        adj1, adj2 = 0, 68000
+        eff_b = int(round(cy * 0.22))
+
+    _CALLOUT_ID[0] += 1
+    sid = _CALLOUT_ID[0]
+    descr = html.escape(f"Bong bóng thoại của {speaker}" if speaker else "Bong bóng thoại", quote=True)
+
+    drawing_xml = (
+        '<w:drawing '
+        'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '<wp:inline distT="0" distB="0" distL="0" distR="0">'
+        f'<wp:extent cx="{cx}" cy="{cy}"/>'
+        f'<wp:effectExtent l="{eff_l}" t="{eff_t}" r="{eff_r}" b="{eff_b}"/>'
+        f'<wp:docPr id="{sid}" name="SpeechBubble {sid}" descr="{descr}"/>'
+        '<wp:cNvGraphicFramePr/>'
+        '<a:graphic>'
+        '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '<wps:wsp><wps:cNvSpPr/>'
+        '<wps:spPr>'
+        f'<a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        '<a:prstGeom prst="wedgeEllipseCallout">'
+        '<a:avLst>'
+        f'<a:gd name="adj1" fmla="val {adj1}"/>'
+        f'<a:gd name="adj2" fmla="val {adj2}"/>'
+        '</a:avLst>'
+        '</a:prstGeom>'
+        f'<a:solidFill><a:srgbClr val="{fill_hex}"/></a:solidFill>'
+        f'<a:ln w="12700"><a:solidFill><a:srgbClr val="{border_hex}"/></a:solidFill></a:ln>'
+        '</wps:spPr>'
+        '<wps:txbx><w:txbxContent/></wps:txbx>'
+        '<wps:bodyPr rot="0" vert="horz" wrap="square" '
+        'lIns="36576" tIns="27432" rIns="36576" bIns="27432" anchor="ctr">'
+        '<a:spAutoFit/>'
+        '</wps:bodyPr>'
+        '</wps:wsp>'
+        '</a:graphicData>'
+        '</a:graphic>'
+        '</wp:inline>'
+        '</w:drawing>'
+    )
+    drawing_el = parse_xml(drawing_xml)
+    txbx_content = drawing_el.find(f".//{qn('w:txbxContent')}")
+
+    def _new_txbx_para(space_before_pt: float = 0.0) -> Paragraph:
+        p_el = OxmlElement("w:p")
+        txbx_content.append(p_el)
+        p = Paragraph(p_el, parent_cell)
+        p.style = doc.styles["GT_Example"]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.left_indent = Cm(0)
+        p.paragraph_format.right_indent = Cm(0)
+        p.paragraph_format.space_before = Pt(space_before_pt)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = 1.0
+        return p
+
+    p0 = _new_txbx_para(0.0)
+    if speaker:
+        gb.add_text(p0, lead, size=font_pt, bold=True, color=dark_hex, check=False)
+    gb.add_text(p0, turn["text"], size=font_pt, check=True)
+    for extra in extra_texts:
+        pe = _new_txbx_para(1.5)
+        gb.add_text(pe, extra, size=font_pt, check=True)
+
+    host_p.add_run()._r.append(drawing_el)
+
+
+def _fill_example_zone(cell, doc, examples: list, start_no: int | None = None) -> int:
+    """Populate the left half-page example column (numbered GT_Example, breaking 2-person — replies)."""
+    gb.cell_margins(cell, 30, 30, 15, 130)
+    _set_cell_valign(cell, "center")
+    cur_no = start_no or 0
+    if not examples:
+        p = cell.paragraphs[0]
+        p.style = doc.styles["GT_Example"]
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        return cur_no
+    for idx, ex in enumerate(examples):
+        p = cell.paragraphs[0] if idx == 0 else cell.add_paragraph()
+        p.style = doc.styles["GT_Example"]
+        p.paragraph_format.left_indent = Cm(0.50)
+        p.paragraph_format.first_line_indent = Cm(-0.42)
+        p.paragraph_format.space_before = Pt(0 if idx == 0 else 3)
+        p.paragraph_format.space_after = Pt(0)
+        blk = ex if isinstance(ex, dict) else {"style": "GT_Example", "text": str(ex)}
+        ex_no = None
+        if start_no is not None and _should_number_grammar_example(blk["text"]):
+            cur_no += 1
+            ex_no = cur_no
+        _write_example_para(p, blk, ex_no=ex_no)
+    return cur_no
+
+
+def render_example_spot(doc, block: dict, base_dir: Path, examples: list | None = None, start_no: int | None = None):
+    """Side-by-side 2-half textbook layout: Left (8.7cm) GT_Example list + Right (8.0cm) oval bubbles & image."""
+    turns = block.get("turns") or []
+    if not turns:
+        return None
+    body = doc.element.body
+    if len(body) > 0 and body[-1].tag == qn("w:tbl"):
+        doc.add_paragraph(style="GT_Spacer")
+
+    ex_list = list(examples) if examples is not None else list(block.get("examples") or [])
+
+    if len(turns) == 1:
+        turn = turns[0]
+        fill_hex, accent_hex, text_hex = _bubble_palette(turn.get("speaker") or "", turn.get("tone") or "grammar")
+        t = _new_table(doc, 1, COLUMNS_EXAMPLE_SPOT_SOLO)
+        _set_row_cant_split(t.rows[0])
+
+        _fill_example_zone(t.cell(0, 0), doc, ex_list, start_no=start_no)
+
+        c_bub = t.cell(0, 1)
+        gb.cell_margins(c_bub, 10, 10, 10, 10)
+        _set_cell_valign(c_bub, "center")
+        p_bub = c_bub.paragraphs[0]
+        p_bub.style = doc.styles["GT_Figure"]
+        p_bub.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_bub.paragraph_format.space_before = Pt(0)
+        p_bub.paragraph_format.space_after = Pt(0)
+        _add_oval_callout(
+            p_bub, c_bub, doc, turn, "right", fill_hex, accent_hex, text_hex,
+            max_w_cm=4.5, min_w_cm=3.8, font_pt=8.0,
+        )
+
+        _place_spot_portrait(t.cell(0, 2), base_dir / turn["img"], turn.get("alt") or "", 2.6, 2.5, "center")
+        return t
+
+    # Duo: Left column (8.7cm, merged vertically) = examples; Right half (4.0 + 4.0 = 8.0cm) = bubbles + 1 unified white-bg scene
+    left_turn, right_turn = turns[0], turns[1]
+    t = _new_table(doc, 2, COLUMNS_EXAMPLE_SPOT_DUO)
+    _set_row_cant_split(t.rows[0])
+    _set_row_cant_split(t.rows[1])
+
+    left_zone = t.cell(0, 0).merge(t.cell(1, 0))
+    _fill_example_zone(left_zone, doc, ex_list, start_no=start_no)
+
+    # Row 0 right half: 2 compact oval speech bubbles side-by-side pointing down to each speaker
+    lfill, laccent, ltext = _bubble_palette(left_turn.get("speaker") or "", left_turn.get("tone") or "grammar")
+    c_l = t.cell(0, 1)
+    gb.cell_margins(c_l, 10, 0, 10, 10)
+    _set_cell_valign(c_l, "bottom")
+    p_l = c_l.paragraphs[0]
+    p_l.style = doc.styles["GT_Figure"]
+    p_l.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_l.paragraph_format.space_before = Pt(0)
+    p_l.paragraph_format.space_after = Pt(0)
+    p_l.paragraph_format.keep_with_next = True
+    _add_oval_callout(
+        p_l, c_l, doc, left_turn, "down_right", lfill, laccent, ltext,
+        max_w_cm=3.85, min_w_cm=3.45, font_pt=7.8,
+    )
+
+    rfill, raccent, rtext = _bubble_palette(right_turn.get("speaker") or "", right_turn.get("tone") or "dialogue")
+    c_r = t.cell(0, 2)
+    gb.cell_margins(c_r, 10, 0, 10, 10)
+    _set_cell_valign(c_r, "bottom")
+    p_r = c_r.paragraphs[0]
+    p_r.style = doc.styles["GT_Figure"]
+    p_r.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_r.paragraph_format.space_before = Pt(0)
+    p_r.paragraph_format.space_after = Pt(0)
+    p_r.paragraph_format.keep_with_next = True
+    _add_oval_callout(
+        p_r, c_r, doc, right_turn, "down_left", rfill, raccent, rtext,
+        max_w_cm=3.85, min_w_cm=3.45, font_pt=7.8,
+    )
+
+    # Row 1 right half: Unified 2-character pure-white-bg illustration scaled cleanly to fit right half
+    scene_img = block.get("scene_img")
+    if scene_img:
+        merged_img = t.cell(1, 1).merge(t.cell(1, 2))
+        _place_spot_portrait(
+            merged_img, base_dir / scene_img, block.get("scene_alt") or "Minh họa hai nhân vật trò chuyện",
+            max_w_cm=6.4, max_h_cm=4.2, valign="top",
+        )
+    else:
+        _place_spot_portrait(t.cell(1, 1), base_dir / left_turn["img"], left_turn.get("alt") or "", 3.2, 2.8, "top")
+        _place_spot_portrait(t.cell(1, 2), base_dir / right_turn["img"], right_turn.get("alt") or "", 3.2, 2.8, "top")
+    return t
 
 
 # --- book ---------------------------------------------------------------------------------------
@@ -713,6 +1236,14 @@ def _iter_texts(blocks: Iterable[dict]):
     for blk in blocks:
         if blk["type"] == "p":
             yield blk["text"]
+        elif blk["type"] == "img":
+            for b in blk.get("overlay_bubbles") or []:
+                yield b.get("text", "")
+        elif blk["type"] == "example_spot":
+            for turn in blk.get("turns", []):
+                yield turn.get("text", "")
+                for extra in turn.get("extra_texts") or []:
+                    yield extra
         elif blk["type"] == "table":
             for row in blk["rows"]:
                 for cell in row:
@@ -776,21 +1307,51 @@ def compose_blocks(
         gb.start_section(doc, footer, lesson_no=lesson_no, first=not started, odd_page=odd_page)
 
     started = in_lesson = after_banner = False
+    skip_until = -1
+    grammar_ex_no = 0
     for i, blk in enumerate(blocks):
+        if i < skip_until:
+            continue
         is_banner = blk["type"] == "table" and classify_table(blk) == "banner"
         if not started and not is_banner and (blk["type"] != "p" or blk["text"].strip()):
             open_section("Mục lục · Nhân vật")
         if blk["type"] == "img":
             render_image(doc, blk, base_dir)
+        elif blk["type"] == "example_spot":
+            ex_blocks = list(blk.get("examples") or [])
+            if not ex_blocks:
+                j = i + 1
+                while (
+                    j < len(blocks)
+                    and blocks[j]["type"] == "p"
+                    and blocks[j].get("style") == "GT_Example"
+                    and len(ex_blocks) < 4
+                ):
+                    ex_blocks.append(blocks[j])
+                    j += 1
+                skip_until = j
+            start_no = grammar_ex_no if gb.current_role_key() == "grammar" else None
+            render_example_spot(doc, blk, base_dir, examples=ex_blocks, start_no=start_no)
+            if start_no is not None:
+                grammar_ex_no += sum(
+                    1
+                    for ex in ex_blocks
+                    if _should_number_grammar_example(ex["text"] if isinstance(ex, dict) else str(ex))
+                )
         elif blk["type"] == "table":
+            if len(doc.element.body) > 0 and doc.element.body[-1].tag == qn("w:tbl") and not is_banner:
+                doc.add_paragraph(style="GT_Spacer")
             if is_banner:
                 m = _LESSON_RE.search(_cell_text(blk["rows"][0][0]))
                 title = _next_title(blocks, i)
                 open_section(f"第{m.group(1)}課　{title}" if m else title, int(m.group(1)) if m else None)
                 in_lesson = after_banner = True
+                grammar_ex_no = 0
             render_table(doc, blk)
         elif blk["text"].strip():
             is_title = blk["style"] == "GT_LessonTitle"
+            if blk["style"] == "GT_Section":
+                grammar_ex_no = 0
             new_page = False
             if is_title and not after_banner:
                 if in_lesson:
@@ -798,7 +1359,15 @@ def compose_blocks(
                     in_lesson = False
                 else:
                     new_page = started
-            p = render_paragraph(doc, blk, lesson_title=is_title and after_banner)
+            render_blk = blk
+            if (
+                blk["style"] == "GT_Example"
+                and gb.current_role_key() == "grammar"
+                and _should_number_grammar_example(blk["text"])
+            ):
+                grammar_ex_no += 1
+                render_blk = {**blk, "_ex_no": grammar_ex_no}
+            p = render_paragraph(doc, render_blk, lesson_title=is_title and after_banner)
             if new_page or blk.get("page_break_before"):
                 p.paragraph_format.page_break_before = True
             if is_title:

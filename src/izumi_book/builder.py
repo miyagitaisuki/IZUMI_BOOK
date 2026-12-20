@@ -57,8 +57,9 @@ from .design import (
 )
 from .icons import get_icon_bytes, list_icons
 
-RUBY_RATIO = 0.66
-RUBY_MIN_PT = 8
+# JIS X 4051 / W3C JLReq textbook standard: 50% of base size, 4.5pt print floor
+RUBY_RATIO = 0.50
+RUBY_MIN_PT = 4.5
 BOOK_TITLE = "IZUMI BOOK · Giáo trình Tiếng Nhật Hiện đại"
 
 KANJI = r"一-龯々〆ヶ"
@@ -134,7 +135,7 @@ def setup_document():
     normal = doc.styles["Normal"]
     normal.font.size = Pt(11.5)
     _set_fonts(normal)
-    normal.paragraph_format.line_spacing = 1.15
+    normal.paragraph_format.line_spacing = 1.0
     normal.paragraph_format.space_after = Pt(0)
     rpr = normal.element.get_or_add_rPr()
     lang = OxmlElement("w:lang")
