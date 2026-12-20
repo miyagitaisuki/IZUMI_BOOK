@@ -285,3 +285,162 @@ def test_render_ir_inherits_active_section_role():
     assert f'w:fill="{design.GREEN_WASH}"' in doc.tables[-1]._tbl.xml
     assert design.GREEN_DARK in _run_colors(doc.tables[-1].cell(0, 0).paragraphs[0])
 
+
+def test_grammar_summary_table_color_print_hierarchy():
+    from izumi_book.compose import render_paragraph, render_table
+
+    gb.reset_state()
+    doc = gb.setup_document()
+    render_paragraph(doc, {"style": "GT_Section", "text": "3 ぶんぽう Ngữ pháp"})
+    gram_tbl = {
+        "rows": [
+            [
+                {"fill": design.BLUE_LIGHT, "span": 1, "paras": [{"style": "GT_TableHead", "text": "Công thức cấu trúc"}]},
+                {"fill": design.BLUE_LIGHT, "span": 1, "paras": [{"style": "GT_TableHead", "text": "Quy tắc chia"}]},
+                {"fill": design.BLUE_LIGHT, "span": 1, "paras": [{"style": "GT_TableHead", "text": "Ý nghĩa ngữ pháp"}]},
+                {"fill": design.BLUE_LIGHT, "span": 1, "paras": [{"style": "GT_TableHead", "text": "Sắc thái & Lưu ý"}]},
+            ],
+            [
+                {"fill": None, "span": 1, "paras": [{"style": "GT_TableText", "text": "[V-ないでください]"}]},
+                {"fill": None, "span": 1, "paras": [{"style": "GT_TableText", "text": "V-ない + でください"}]},
+                {"fill": None, "span": 1, "paras": [{"style": "GT_TableText", "text": "Xin đừng làm V"}]},
+                {"fill": None, "span": 1, "paras": [{"style": "GT_TableText", "text": "Lịch sự, tránh dùng với cấp trên"}]},
+            ],
+        ]
+    }
+    assert render_table(doc, gram_tbl) == "data"
+    t = doc.tables[-1]
+    # Bảng 2 matches Bảng 3: AMBER_WASH header, AMBER_ACCENT rules, clean white/zebra body (no full-yellow body)
+    assert f'w:fill="{design.AMBER_WASH}"' in t.cell(0, 0)._tc.xml
+    assert f'w:fill="{design.AMBER_WASH}"' not in t.cell(1, 0)._tc.xml
+    assert f'w:color="{design.AMBER_ACCENT}"' in t.cell(0, 0)._tc.xml
+    assert design.AMBER_DARK in _run_colors(t.cell(0, 0).paragraphs[0])
+    assert design.AMBER_DARK in _run_colors(t.cell(1, 0).paragraphs[0])
+
+
+def test_example_spot_unified_solo_and_duo_native_ruby(tmp_path):
+    from PIL import Image
+    from izumi_book.compose import (
+        COLUMNS_EXAMPLE_SPOT_DUO,
+        COLUMNS_EXAMPLE_SPOT_SOLO,
+        render_example_spot,
+    )
+
+    img_path = tmp_path / "char.png"
+    Image.new("RGB", (400, 400), "#FFFFFF").save(img_path)
+
+    gb.reset_state()
+    doc = gb.setup_document()
+    assert round(sum(COLUMNS_EXAMPLE_SPOT_SOLO), 2) == design.CONTENT_W
+    assert round(sum(COLUMNS_EXAMPLE_SPOT_DUO), 2) == design.CONTENT_W
+
+    solo = {
+        "type": "example_spot",
+        "turns": [
+            {"speaker": "ふみ", "text": "すしのほうが 刺身{さしみ}より 好{す}きです。", "img": "char.png", "alt": "Fumi"},
+        ],
+    }
+    t_solo = render_example_spot(doc, solo, tmp_path)
+    assert len(t_solo.rows) == 1
+    solo_xml = t_solo.cell(0, 1)._tc.xml
+    assert 'prst="wedgeEllipseCallout"' in solo_xml
+    assert 'fmla="val 64000"' in solo_xml
+    # Fumi: viền xanh dương (1A73E8), nền EEF4FE, chữ đen
+    assert 'val="1A73E8"' in solo_xml
+    assert 'val="EEF4FE"' in solo_xml
+    assert "w:ruby" in solo_xml
+    assert "w:cantSplit" in t_solo.rows[0]._tr.xml
+
+    duo = {
+        "type": "example_spot",
+        "scene_img": "char.png",
+        "scene_alt": "Hana và Nagi trò chuyện",
+        "turns": [
+            {"speaker": "はな", "text": "肉{にく}と 魚と どっちが 好{す}き？", "img": "char.png", "alt": "Hana"},
+            {"speaker": "なぎ", "text": "肉{にく}のほうが 好{す}きです。", "img": "char.png", "alt": "Nagi"},
+        ],
+    }
+    t_duo = render_example_spot(
+        doc,
+        duo,
+        tmp_path,
+        examples=[{"style": "GT_Example", "text": "東京{とうきょう}と 大阪{おおさか}と どちらが 賑{にぎ}やかですか。"}],
+    )
+    assert len(t_duo.rows) == 2
+    assert "w:ruby" in t_duo.cell(0, 0)._tc.xml
+    left_xml = t_duo.cell(0, 1)._tc.xml
+    right_xml = t_duo.cell(0, 2)._tc.xml
+    assert 'prst="wedgeEllipseCallout"' in left_xml
+    assert 'prst="wedgeEllipseCallout"' in right_xml
+    assert 'fmla="val 68000"' in left_xml
+    assert 'fmla="val 68000"' in right_xml
+    # Hana: viền cam (F26D21); Nagi: viền vàng (EAB308)
+    assert 'val="F26D21"' in left_xml
+    assert 'val="EAB308"' in right_xml
+    assert "w:ruby" in left_xml
+    assert "w:cantSplit" in t_duo.rows[0]._tr.xml
+    assert "w:cantSplit" in t_duo.rows[1]._tr.xml
+
+
+def test_kanji_stroke_strip_matches_writing_box_size(tmp_path):
+    from PIL import Image
+    from izumi_book.compose import render_image
+
+    # 2-stroke strip (e.g. 入): 225x116 px (109 px pitch per box) -> ~2.89 cm wide (1.4 cm/box)
+    stroke_img = tmp_path / "kanji_stroke_5165.png"
+    Image.new("RGB", (225, 116), "#FFFFFF").save(stroke_img)
+    gb.reset_state()
+    doc = gb.setup_document()
+    p = render_image(doc, {"type": "img", "src": "kanji_stroke_5165.png", "w_cm": 13.2}, tmp_path)
+    extent = p._p.find(f".//{qn('wp:extent')}")
+    assert extent is not None
+    w_cm = int(extent.get("cx")) / 360000.0
+    assert 2.75 <= w_cm <= 3.05
+
+
+def test_jis_ruby_proportions_compact():
+    assert gb.RUBY_RATIO == 0.50
+    assert gb.RUBY_MIN_PT == 4.5
+    gb.reset_state()
+    doc = gb.setup_document()
+    assert doc.styles["Normal"].paragraph_format.line_spacing == 1.0
+    p = gb.para(doc, "GT_Example")
+    gb.add_text(p, "一番{いちばん}", size=11.0, check=False)
+    hps = p._p.find(f".//{qn('w:hps')}")
+    assert hps is not None
+    assert int(hps.get(qn("w:val"))) == 11  # 5.5pt ruby on 11pt base (50% JIS X 4051)
+
+
+def test_grammar_example_numbering_and_dialogue_overlay(tmp_path):
+    from PIL import Image
+    from izumi_book.compose import _split_dialogue_example, render_image
+
+    parts = _split_dialogue_example("東京と 大阪と どちらが いい？ — 東京のほうが いいです。")
+    assert len(parts) == 2
+    assert parts[1].startswith("—")
+
+    img_path = tmp_path / "scene.jpg"
+    Image.new("RGB", (640, 360), "#EEEEEE").save(img_path)
+    gb.reset_state()
+    doc = gb.setup_document()
+    gb.set_active_role("dialogue")
+    p = render_image(
+        doc,
+        {
+            "type": "img",
+            "src": "scene.jpg",
+            "w_cm": 13.5,
+            "overlay_bubbles": [
+                {"speaker": "ふみ", "text": "どっちのほうが好{す}き？", "highlight": "どっちのほうが好{す}き", "tone": "grammar"},
+                {"speaker": "はな", "text": "すしが一番{いちばん}好{す}き。", "highlight": "一番{いちばん}好{す}き", "tone": "dialogue"},
+            ],
+        },
+        tmp_path,
+    )
+    xml = p._p.xml
+    assert xml.count('prst="wedgeEllipseCallout"') == 2
+    assert 'w:highlight w:val="yellow"' in xml
+    assert "w:ruby" in xml
+
+
+
