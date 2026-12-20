@@ -283,6 +283,10 @@
             "pattern": {
               "type": "string"
             },
+            "register": {
+              "description": "N3 register label (`【硬い表現】`, `【話し言葉】`, `【書き・話し両方】`); empty for N5/N4.",
+              "type": "string"
+            },
             "explanation": {
               "type": "array",
               "items": {

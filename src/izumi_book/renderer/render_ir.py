@@ -415,6 +415,10 @@ def _render_pattern_box(doc, block: dict, _ctx: RenderContext) -> None:
     cell = gb.box(doc, "pattern")
     paragraph = gb.para(cell, "GT_Pattern")
     gb.add_text(paragraph, str(block.get("pattern", "")))
+    register = str(block.get("register") or "")
+    if register:
+        label = REGISTER_RUBY.get(register, register)
+        gb.add_text(paragraph, f"　{label}", bold=True)
     explanation = block.get("explanation", [])
     if explanation:
         _write_spans(gb.para(doc, "GT_Body"), explanation)
@@ -426,7 +430,8 @@ def _render_pattern_box(doc, block: dict, _ctx: RenderContext) -> None:
 
 
 def _render_reading_passage(doc, block: dict, _ctx: RenderContext) -> None:
-    paragraphs = [str(block.get("text", ""))]
+    text = str(block.get("text", ""))
+    paragraphs = [line for line in text.split("\n") if line.strip()] or [text]
     gb.reading_box(doc, paragraphs, title=block.get("title") or None)
 
 
@@ -482,6 +487,14 @@ def _render_semantic_table(doc, block: dict, ctx: RenderContext) -> None:
     if header:
         header = (header + [""] * ncols)[:ncols]
         rows = _pad_rows(rows, ncols)
+    if table_kind == "n3_contrast":
+        ncols = max([len(header)] + [len(row) for row in rows] + [1])
+        if header:
+            header = (header + [""] * ncols)[:ncols]
+            rows = _pad_rows(rows, ncols)
+        widths = [ctx.content_width_cm / ncols] * ncols
+        gb.grid_table(doc, header or None, rows, widths, role_key="alert")
+        return
     role_key = "vocab" if header and header[0] in ("Nhóm", "Từ") else gb.current_role_key()
     if table_kind == "culture":
         role_key = "dialogue"
@@ -571,6 +584,12 @@ def _render_form_grid(doc, block: dict, ctx: RenderContext) -> None:
         rows = rows[1:]
     gb.grid_table(doc, header, rows, widths, role_key="vocab")
 
+
+REGISTER_RUBY = {
+    "【硬い表現】": "【硬{かた}い表現{ひょうげん}】",
+    "【話し言葉】": "【話{はな}し言葉{ことば}】",
+    "【書き・話し両方】": "【書{か}き・話{はな}し両方{りょうほう}】",
+}
 
 RENDERERS = {
     "lesson_banner": _render_lesson_banner,

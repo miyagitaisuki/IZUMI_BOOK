@@ -24,6 +24,17 @@
     "illustration_cues",
     "qbank_scope"
   ],
+  "if": {
+    "properties": { "jlpt_level": { "const": "N3" } },
+    "required": ["jlpt_level"]
+  },
+  "then": {
+    "properties": {
+      "grammar_points": {
+        "items": { "required": ["register"] }
+      }
+    }
+  },
   "properties": {
     "schema_version": { "type": "string", "const": "1.0.0" },
     "brand": { "type": "string", "const": "IZUMI BOOK" },
@@ -182,6 +193,11 @@
           "stable_id": { "$ref": "#/$defs/stable_id" },
           "title": { "type": "string" },
           "pattern": { "type": "string" },
+          "register": {
+            "description": "N3 register label (one of the three N3 labels); required for N3 lessons.",
+            "type": "string",
+            "enum": ["【硬い表現】", "【話し言葉】", "【書き・話し両方】"]
+          },
           "explanation": { "type": "string" },
           "notes": { "type": "array", "items": { "$ref": "#/$defs/rich_text" } },
           "examples": {
@@ -311,6 +327,81 @@
         "vocab_items": { "type": "array", "items": { "type": "string" } },
         "grammar_points": { "type": "array", "items": { "type": "string" } },
         "kanji_list": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "kb_refs": {
+      "description": "Optional N3 knowledge-base references (immutable kb_id from the local KB) consumed by this lesson.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot_type", "kb_id"],
+        "properties": {
+          "slot_type": { "type": "string", "enum": ["kanji", "vocab", "grammar"] },
+          "kb_id": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "n3": {
+      "description": "Optional N3 9-section payload (all parts optional): context text, onomatopoeia, contrast notes, practical drills, homophones/reading strategy, info search/discussion.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "context_text": {
+          "description": "Section 1 本文: context passages printed before the dialogue.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/rich_text" }
+        },
+        "onomatopoeia": {
+          "description": "Section 2 オノマトペ box: [word, meaning] pairs.",
+          "type": "array",
+          "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string", "minLength": 1 } }
+        },
+        "contrast_rows": {
+          "description": "Section 4 使い分け table: pattern pair, correct (◯) example, wrong (×) example, explanation.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pattern_pair", "correct_example", "wrong_example", "explanation"],
+            "properties": {
+              "pattern_pair": { "type": "string", "minLength": 1 },
+              "correct_example": { "type": "string", "minLength": 1 },
+              "wrong_example": { "type": "string", "minLength": 1 },
+              "explanation": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "star_drills": {
+          "description": "Section 5 ★ star drills (printed exercise lines).",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "passage_drills": {
+          "description": "Section 5 文章の文法 passage-grammar drills (one drill per entry, newline separated).",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "homophones": {
+          "description": "Section 6 同音異義語 table: [word_ruby, reading, meaning] rows.",
+          "type": "array",
+          "items": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "string", "minLength": 1 } }
+        },
+        "reading_strategy": {
+          "description": "Section 6 読解のポイント tips.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "info_search_prompt": {
+          "description": "Section 7 情報検索 prompt.",
+          "type": "string",
+          "minLength": 1
+        },
+        "discussion_prompts": {
+          "description": "Section 7 discussion prompts.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     }
   },

@@ -1,0 +1,5 @@
+bleed_mm: 3
+crop_marks: true
+binding: perfect
+color_mode: cmyk
+page_count_multiple: 4

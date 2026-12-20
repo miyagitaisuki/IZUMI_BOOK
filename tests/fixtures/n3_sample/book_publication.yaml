@@ -1,0 +1,24 @@
+# N3 sample publication fixture for contract / IR / publish tests (tests only).
+book_id: IZUMI_N3_B13
+edition: "1.0.0"
+print_spec: print_spec.yaml
+targets:
+  docx_student:
+    format: docx
+    audience: student
+    medium: print
+    show_answers: false
+    show_teacher_notes: false
+    furigana_mode: progressive
+  docx_teacher:
+    format: docx
+    audience: teacher
+    medium: screen
+    show_answers: true
+    show_teacher_notes: true
+    furigana_mode: full
+  qbank:
+    format: qbank_json
+    include_explanations: true
+  audio:
+    format: studio_manifest
