@@ -44,6 +44,14 @@ N3_ALLOWED_REGISTERS: tuple[str, ...] = (
     "【書き・話し両方】",
 )
 
+# kb_refs[].slot_type -> expected immutable KB id prefix (schema: lesson_contract v1).
+N3_KB_REF_PREFIX: dict[str, str] = {
+    "kanji": "KNJ-",
+    "vocab": "VOC-",
+    "grammar": "GRM-",
+}
+_KB_REF_ID_RE = re.compile(r"^(?:KNJ|VOC|GRM)-\d+$")
+
 _REGISTER_RUBY: dict[str, str] = {
     "【硬い表現】": "【硬{かた}い表現{ひょうげん}】",
     "【話し言葉】": "【話{はな}し言葉{ことば}】",
@@ -224,6 +232,8 @@ class N3LessonData:
     star_answers: list[tuple[str, str]] = field(default_factory=list)  # (★ label, full sentence)
     passage_answers: list[list[str]] = field(default_factory=list)  # chosen option text per blank
     passage_answer_positions: list[list[int]] = field(default_factory=list)  # 1..4 per blank
+    # Traceability (ISS-B13-006): immutable KB ids consumed by this lesson (kanji/vocab/grammar)
+    kb_refs: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -473,6 +483,24 @@ def validate_n3_lesson(
                     f"lesson {lesson.book_no}.{lesson.lesson_no}: passage_answers[{i}] empty text"
                 )
 
+    seen_kb_refs: set[tuple[str, str]] = set()
+    for i, ref in enumerate(lesson.kb_refs):
+        slot_type = str(ref.get("slot_type", ""))
+        kb_id = str(ref.get("kb_id", ""))
+        at = f"lesson {lesson.book_no}.{lesson.lesson_no}: kb_refs[{i}]"
+        if slot_type not in N3_KB_REF_PREFIX:
+            errors.append(f"{at} slot_type must be one of kanji/vocab/grammar, got {slot_type!r}")
+            continue
+        if not _KB_REF_ID_RE.match(kb_id):
+            errors.append(f"{at} kb_id {kb_id!r} is not a valid KB id")
+            continue
+        if not kb_id.startswith(N3_KB_REF_PREFIX[slot_type]):
+            errors.append(f"{at} slot_type {slot_type!r} does not match kb_id {kb_id!r} prefix")
+        key = (slot_type, kb_id)
+        if key in seen_kb_refs:
+            errors.append(f"{at} duplicate kb_ref {slot_type}:{kb_id}")
+        seen_kb_refs.add(key)
+
     return errors
 
 
@@ -494,6 +522,7 @@ def validate_n3_book(
         errors.append(f"book {book.book_no}: lessons must not be empty")
     seen_kanji: set[str] = set()
     seen_lessons: set[int] = set()
+    seen_refs_book: set[tuple[str, str]] = set()
     for lesson in book.lessons:
         if lesson.lesson_no in seen_lessons:
             errors.append(f"duplicate lesson_no {lesson.lesson_no} within book {book.book_no}")
@@ -507,6 +536,11 @@ def validate_n3_book(
             if card.char in seen_kanji:
                 errors.append(f"duplicate kanji {card.char!r} within book {book.book_no}")
             seen_kanji.add(card.char)
+        for ref in lesson.kb_refs:
+            key = (str(ref.get("slot_type", "")), str(ref.get("kb_id", "")))
+            if key in seen_refs_book:
+                errors.append(f"duplicate kb_ref {key[0]}:{key[1]} across book {book.book_no}")
+            seen_refs_book.add(key)
 
     # All three register labels must be used once the book carries a real grammar load
     total_grammar = sum(len(lesson.grammar_points) for lesson in book.lessons)
