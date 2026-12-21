@@ -35,6 +35,8 @@ TILDE_RE = re.compile(r"^[~〜～]+")
 # N3 grammar extension: local, gitignored source list (Mimi + Shin Kanzen only).
 N3_GRAMMAR_EXTRA_FILE = "n3_grammar_extra.json"
 N3_GRAMMAR_EXTRA_SCHEMA = "izumi_book.n3_grammar_sources.v1"
+N3_GRAMMAR_ENRICH_FILE = "n3_grammar_enrich.json"
+N3_GRAMMAR_ENRICH_SCHEMA = "izumi_book.n3_grammar_enrich.v1"
 N3_ALLOWED_GRAMMAR_SOURCES = frozenset({"mimi-n3-bunpou", "shin-kanzen-n3-bunpou"})
 
 # Frozen-book artifact (e.g. Book 13 prototype) — locks consumed kb_ids read-only.
@@ -151,6 +153,51 @@ def _load_n3_grammar_extra(kb_root: Path) -> list[dict[str, Any]]:
                 "sources": refs,
             }
         )
+    return clean
+
+
+def _load_n3_grammar_enrich(kb_root: Path) -> list[dict[str, Any]]:
+    """Load curated source/gloss enrichments for legacy N3 GRM records (IDs untouched)."""
+    path = kb_root / N3_GRAMMAR_ENRICH_FILE
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("schema") != N3_GRAMMAR_ENRICH_SCHEMA:
+        raise ValueError(f"Unsupported N3 grammar enrich schema in {path}: {data.get('schema')!r}")
+    source_ids = {str(s.get("source_id", "")) for s in data.get("sources", [])}
+    forbidden = sorted(s for s in source_ids if "soumatome" in s.lower())
+    if forbidden:
+        raise ValueError(f"Soumatome is forbidden as an N3 grammar source: {forbidden}")
+    entries = data.get("entries") or []
+    if not isinstance(entries, list):
+        raise TypeError(f"{path}: 'entries' must be a list")
+    clean: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, entry in enumerate(entries, start=1):
+        kb_id = str(entry.get("kb_id", "")).strip()
+        pattern = str(entry.get("pattern", "")).strip()
+        meaning_vi = str(entry.get("meaning_vi", "")).strip()
+        if not kb_id or not pattern or not meaning_vi:
+            raise ValueError(f"{path}: entry #{index} is missing required fields: {entry!r}")
+        if kb_id in seen:
+            raise ValueError(f"{path}: duplicate kb_id {kb_id!r} in enrich entries")
+        seen.add(kb_id)
+        sources = entry.get("sources") or []
+        if not isinstance(sources, list) or not sources:
+            raise ValueError(f"{path}: entry #{index} ({kb_id}) has no sources")
+        refs: list[tuple[str, str]] = []
+        for src in sources:
+            sid = str(src.get("source_id", "")).strip()
+            ref = str(src.get("ref", "")).strip()
+            if sid not in N3_ALLOWED_GRAMMAR_SOURCES or not ref:
+                raise ValueError(
+                    f"{path}: entry #{index} ({kb_id}) uses disallowed source {sid!r}; "
+                    f"allowed sources: {sorted(N3_ALLOWED_GRAMMAR_SOURCES)}"
+                )
+            pair = (sid, ref)
+            if pair not in refs:
+                refs.append(pair)
+        clean.append({"kb_id": kb_id, "pattern": pattern, "meaning_vi": meaning_vi, "sources": refs})
     return clean
 
 
@@ -762,6 +809,29 @@ def build_kb(
             }
             grammar_items.append(record)
             grammar_index[dk] = record
+
+    # --- N3 GRAMMAR ENRICHMENT (legacy GRM ids: source cross-refs + Vietnamese gloss) ---
+    enrich_entries = _load_n3_grammar_enrich(kb_root)
+    if enrich_entries:
+        grammar_by_id = {item["kb_id"]: item for item in grammar_items}
+        for entry in enrich_entries:
+            target = grammar_by_id.get(entry["kb_id"])
+            if target is None:
+                raise ValueError(
+                    f"N3 grammar enrich references unknown kb_id {entry['kb_id']!r}"
+                )
+            if target.get("pattern") != entry["pattern"]:
+                raise ValueError(
+                    f"N3 grammar enrich pattern mismatch for {entry['kb_id']}: "
+                    f"KB has {target.get('pattern')!r}, enrich says {entry['pattern']!r}"
+                )
+            refs = target.setdefault("source_refs", [])
+            for sid, ref in entry["sources"]:
+                full_ref = f"{sid}:{ref}"
+                if full_ref not in refs:
+                    refs.append(full_ref)
+            target["meaning_vi"] = entry["meaning_vi"]
+            target["vi_status"] = "draft"
 
     registry.save()
 
