@@ -7,10 +7,12 @@ engine (``builder.py``, ``postprocess.py``, ``qc.py``).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import json
-from pathlib import Path
 import re
+from collections import Counter
+from dataclasses import dataclass, field
+from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 from . import builder as gb
@@ -28,6 +30,13 @@ N3_KANJI_PER_BOOK = 43  # 3 lessons x 6 + 5 lessons x 5 = 43 (9 x 43 = 387)
 N3_DEFAULT_KANJI_CEILING = 6
 N3_GRAMMAR_CEILING = 4
 N3_GOALS_PER_LESSON = 4
+N3_MAX_OUT_OF_SET_KANJI = 3
+N3_CARD_COVERAGE_MIN = 0.8
+_KANJI_RE = re.compile(r"[\u4e00-\u9fff]")
+_RUBY_READ_RE = re.compile(r"\{([^}]*)\}")
+_VI_DIACRITIC_RE = re.compile(
+    r"[\u0102\u0103\u0110\u0111\u00c0-\u00e3\u00e8-\u00ef\u00f2-\u00f5\u00f9-\u00fd\u1ea0-\u1ef9]"
+)
 
 N3_ALLOWED_REGISTERS: tuple[str, ...] = (
     "【硬い表現】",
@@ -211,6 +220,10 @@ class N3LessonData:
     culture_paragraphs: list[str] = field(default_factory=list)
     culture_pic_code: str = ""
     culture_pic_desc: str = ""
+    # Answer key data (appendix こたえ)
+    star_answers: list[tuple[str, str]] = field(default_factory=list)  # (★ label, full sentence)
+    passage_answers: list[list[str]] = field(default_factory=list)  # chosen option text per blank
+    passage_answer_positions: list[list[int]] = field(default_factory=list)  # 1..4 per blank
 
 
 @dataclass
@@ -219,6 +232,7 @@ class N3BookData:
     title: str
     lessons: list[N3LessonData] = field(default_factory=list)
     audio_engine: str = "aivis"
+    learned_kanji_before: str = ""
 
 
 def _iter_lesson_texts(lesson: N3LessonData) -> list[str]:
@@ -249,6 +263,81 @@ def _iter_lesson_texts(lesson: N3LessonData) -> list[str]:
     texts.append(lesson.culture_title)
     texts.extend(lesson.culture_paragraphs)
     return texts
+
+
+def _strip_ruby(text: str) -> str:
+    return _RUBY_READ_RE.sub("", text)
+
+
+def _ruby_reading(word: str) -> str:
+    """Reconstruct the kana reading encoded in `kanji{reading}` ruby markup."""
+    out: list[str] = []
+    pos = 0
+    for match in _RUBY_READ_RE.finditer(word):
+        segment = word[pos : match.start()]
+        # The kanji run immediately before the opening brace is the ruby base, not kana.
+        segment = re.sub(r"[\u4e00-\u9fff]+$", "", segment)
+        out.append(segment)
+        out.append(match.group(1))
+        pos = match.end()
+    out.append(word[pos:])
+    return "".join(out)
+
+
+def _jp_fields(lesson: N3LessonData) -> list[tuple[str, str]]:
+    fields: list[tuple[str, str]] = [("title_jp", lesson.title_jp)]
+    fields.extend((f"context_text[{i}]", t) for i, t in enumerate(lesson.context_text))
+    for i, (speaker, text) in enumerate(lesson.dialogue_lines):
+        fields.extend([(f"dialogue[{i}].speaker", speaker), (f"dialogue[{i}].text", text)])
+    for gi, grammar in enumerate(lesson.grammar_points):
+        fields.append((f"grammar[{gi}].pattern", grammar.pattern))
+        fields.extend(
+            (f"grammar[{gi}].examples[{i}]", jp)
+            for i, (jp, _vi) in enumerate(grammar.examples)
+        )
+    for ci, row in enumerate(lesson.contrast_rows):
+        fields.extend(
+            [
+                (f"contrast_rows[{ci}].correct_example", row.correct_example),
+                (f"contrast_rows[{ci}].wrong_example", row.wrong_example),
+            ]
+        )
+    fields.extend((f"star_drills[{i}]", t) for i, t in enumerate(lesson.star_drills))
+    fields.extend((f"passage_drills[{i}]", t) for i, t in enumerate(lesson.passage_drills))
+    for ki, card in enumerate(lesson.kanji_cards):
+        fields.extend(
+            (f"kanji_cards[{ki}].words[{i}].word", word)
+            for i, (word, _reading, _vi) in enumerate(card.words)
+        )
+    fields.extend(
+        (f"homophones[{i}].word", word)
+        for i, (word, _reading, _vi) in enumerate(lesson.homophones)
+    )
+    fields.extend(
+        (f"discussion_prompts[{i}]", t) for i, t in enumerate(lesson.discussion_prompts)
+    )
+    return fields
+
+
+def _running_jp_texts(lesson: N3LessonData) -> list[str]:
+    """Japanese running text of a lesson (used by the kanji-progression gate)."""
+    texts: list[str] = [lesson.title_jp, *lesson.context_text]
+    texts.extend(text for _speaker, text in lesson.dialogue_lines)
+    for grammar in lesson.grammar_points:
+        texts.extend(jp for jp, _vi in grammar.examples)
+    for row in lesson.contrast_rows:
+        texts.extend([row.correct_example, row.wrong_example])
+    texts.extend(lesson.star_drills)
+    texts.extend(lesson.passage_drills)
+    texts.extend(lesson.discussion_prompts)
+    return texts
+
+
+def _kanji_set(texts: list[str]) -> set[str]:
+    found: set[str] = set()
+    for text in texts:
+        found.update(_KANJI_RE.findall(_strip_ruby(text)))
+    return found
 
 
 def validate_n3_lesson(
@@ -311,6 +400,79 @@ def validate_n3_lesson(
                 f"lesson {lesson.book_no}.{lesson.lesson_no}: contains banned term {term!r}"
             )
 
+    # Reject Vietnamese text leaking into Japanese fields (e.g. "Cuốn 13" in dialogue)
+    for path, text in _jp_fields(lesson):
+        if _VI_DIACRITIC_RE.search(text):
+            errors.append(
+                f"lesson {lesson.book_no}.{lesson.lesson_no}: Vietnamese text in "
+                f"Japanese field {path}: {text[:48]!r}"
+            )
+
+    # Homophones: exactly 4 rows forming 2 pairs that share an identical reading
+    if len(lesson.homophones) != 4:
+        errors.append(
+            f"lesson {lesson.book_no}.{lesson.lesson_no}: expected 4 homophone rows "
+            f"(2 pairs), got {len(lesson.homophones)}"
+        )
+    else:
+        groups: dict[str, list[str]] = {}
+        for word, reading, _vi in lesson.homophones:
+            groups.setdefault(reading, []).append(_strip_ruby(word))
+            if _ruby_reading(word) != reading:
+                errors.append(
+                    f"lesson {lesson.book_no}.{lesson.lesson_no}: homophone {word!r} "
+                    f"ruby reading {_ruby_reading(word)!r} != column reading {reading!r}"
+                )
+        if len(groups) != 2 or any(len(v) != 2 for v in groups.values()):
+            errors.append(
+                f"lesson {lesson.book_no}.{lesson.lesson_no}: homophones must form 2 pairs "
+                f"with identical reading, got {groups}"
+            )
+
+    # Answer key data must cover every drill
+    if len(lesson.star_answers) != len(lesson.star_drills):
+        errors.append(
+            f"lesson {lesson.book_no}.{lesson.lesson_no}: star_answers has "
+            f"{len(lesson.star_answers)} rows for {len(lesson.star_drills)} star drills"
+        )
+    for i, (label, sentence) in enumerate(lesson.star_answers):
+        if label not in ("①", "②", "③", "④"):
+            errors.append(
+                f"lesson {lesson.book_no}.{lesson.lesson_no}: star_answers[{i}] invalid "
+                f"star label {label!r}"
+            )
+        if not sentence.strip():
+            errors.append(
+                f"lesson {lesson.book_no}.{lesson.lesson_no}: star_answers[{i}] empty sentence"
+            )
+    if (
+        len(lesson.passage_answers) != len(lesson.passage_drills)
+        or len(lesson.passage_answer_positions) != len(lesson.passage_drills)
+    ):
+        errors.append(
+            f"lesson {lesson.book_no}.{lesson.lesson_no}: passage answer key "
+            f"({len(lesson.passage_answers)} texts / {len(lesson.passage_answer_positions)} "
+            f"positions) does not match {len(lesson.passage_drills)} passage drills"
+        )
+    else:
+        for i, (texts, positions) in enumerate(
+            zip(lesson.passage_answers, lesson.passage_answer_positions)
+        ):
+            if len(texts) != 2 or len(positions) != 2:
+                errors.append(
+                    f"lesson {lesson.book_no}.{lesson.lesson_no}: passage_answers[{i}] "
+                    f"must hold 2 answers/positions"
+                )
+            if any(p not in (1, 2, 3, 4) for p in positions):
+                errors.append(
+                    f"lesson {lesson.book_no}.{lesson.lesson_no}: passage_answer_positions[{i}] "
+                    f"must be in 1..4, got {positions}"
+                )
+            if any(not t.strip() for t in texts):
+                errors.append(
+                    f"lesson {lesson.book_no}.{lesson.lesson_no}: passage_answers[{i}] empty text"
+                )
+
     return errors
 
 
@@ -345,10 +507,87 @@ def validate_n3_book(
             if card.char in seen_kanji:
                 errors.append(f"duplicate kanji {card.char!r} within book {book.book_no}")
             seen_kanji.add(card.char)
+
+    # All three register labels must be used once the book carries a real grammar load
+    total_grammar = sum(len(lesson.grammar_points) for lesson in book.lessons)
+    if total_grammar >= 6:
+        seen_registers = {
+            grammar.register
+            for lesson in book.lessons
+            for grammar in lesson.grammar_points
+        }
+        missing_registers = [r for r in N3_ALLOWED_REGISTERS if r not in seen_registers]
+        if missing_registers:
+            errors.append(
+                f"book {book.book_no}: register labels never used: {', '.join(missing_registers)}"
+            )
+
+    # Passage answer positions must be spread over ①②③④ without lock-step runs
+    positions = [
+        p
+        for lesson in book.lessons
+        for row in lesson.passage_answer_positions
+        for p in row
+    ]
+    if len(positions) >= 8:
+        counts = Counter(positions)
+        minimum = len(positions) // 8
+        for pos in (1, 2, 3, 4):
+            if counts.get(pos, 0) < minimum:
+                errors.append(
+                    f"book {book.book_no}: passage answer position {pos} used "
+                    f"{counts.get(pos, 0)}/{len(positions)} times (too few)"
+                )
+        spread = max(counts.values()) - min(counts.get(p, 0) for p in (1, 2, 3, 4))
+        if spread > max(1, minimum):
+            errors.append(
+                f"book {book.book_no}: passage answer positions unbalanced: "
+                f"{dict(sorted(counts.items()))}"
+            )
+        longest_run = 1
+        run = 1
+        for prev, cur in pairwise(positions):
+            run = run + 1 if prev == cur else 1
+            longest_run = max(longest_run, run)
+        if longest_run > 2:
+            errors.append(
+                f"book {book.book_no}: passage answer positions repeat more than 2 in a row "
+                f"(run={longest_run})"
+            )
+
+    # Kanji-progression gate: texts may only use base-learned kanji, cards taught up to
+    # this lesson, plus at most N3_MAX_OUT_OF_SET_KANJI exception kanji; and at least 80%
+    # of the lesson's own kanji cards must appear in its running Japanese text.
+    learned = set(book.learned_kanji_before)
+    for lesson in book.lessons:
+        # Kanji inside the lesson's own vocabulary table (word + collocation) are taught
+        # in Section 2 with furigana, so they count as allowed for that lesson.
+        vocab_kanji: set[str] = set()
+        for item in lesson.vocab_items:
+            vocab_kanji |= _kanji_set([item.word, item.collocation])
+        allowed = learned | vocab_kanji | {card.char for card in lesson.kanji_cards}
+        running = _kanji_set(_running_jp_texts(lesson))
+        out_of_set = sorted(running - allowed)
+        if len(out_of_set) > N3_MAX_OUT_OF_SET_KANJI:
+            errors.append(
+                f"lesson {book.book_no}.{lesson.lesson_no}: {len(out_of_set)} kanji used "
+                f"before being taught: {''.join(out_of_set)}"
+            )
+        cards = [card.char for card in lesson.kanji_cards]
+        if cards:
+            used_cards = [c for c in cards if c in running]
+            needed = int(N3_CARD_COVERAGE_MIN * len(cards) + 0.999)
+            if len(used_cards) < needed:
+                errors.append(
+                    f"lesson {book.book_no}.{lesson.lesson_no}: only {len(used_cards)}/"
+                    f"{len(cards)} kanji cards appear in lesson running text"
+                )
+        learned |= set(cards) | vocab_kanji
     return errors
 
 
 _CHOICE_LINE_RE = re.compile(r"^(?:[（(]\s*\d+\s*[）)]|[①-⑳]|\d+\s*[.．)）])")
+_ANSWER_MARKS = {1: "①", 2: "②", 3: "③", 4: "④"}
 
 
 def _is_choice_line(line: str) -> bool:
@@ -574,8 +813,21 @@ def build_n3_booklet_docx(
     gb.page_break(doc)
     gb.front_matter_characters(doc)
 
+    # Kanji-progression syllabus: base-learned kanji before the book + each lesson's cards.
+    # Passed to set_lesson so STATE["learned"] is never empty and the builder gates bare
+    # kanji / drops furigana on already-learned kanji.
+    syllabus: dict[int, dict[str, Any]] = {
+        0: {"kanji": book.learned_kanji_before, "vocab": [], "extra": []}
+    }
+    for ls in book.lessons:
+        syllabus[ls.lesson_no] = {
+            "kanji": "".join(card.char for card in ls.kanji_cards),
+            "vocab": [],
+            "extra": [],
+        }
+
     for lesson in book.lessons:
-        gb.set_lesson(lesson.lesson_no, {})
+        gb.set_lesson(lesson.lesson_no, syllabus)
         clean_title = gb.RUBY_RE.sub(r"\1", lesson.title_jp)
         footer_text = f"第{lesson.lesson_no}課　{clean_title}"
         gb.start_section(
@@ -585,6 +837,22 @@ def build_n3_booklet_docx(
             first=False,
         )
         render_n3_lesson(doc, lesson)
+
+    # Appendix: 付録 こたえ (answer key) — must match the TOC row "付録{ふろく}"
+    gb.start_section(doc, "付録　こたえ　Đáp án", first=False)
+    gb.section(doc, "付録{ふろく}", "こたえ", "Đáp án")
+    for lesson in book.lessons:
+        gb.subhead(doc, f"第{{だい}}{lesson.lesson_no}課{{か}}　こたえ", icon="write")
+        for idx, (label, sentence) in enumerate(lesson.star_answers, 1):
+            gb.para(doc, "GT_Body", f"★{idx}　{label}　{sentence}")
+        for idx, (texts, positions) in enumerate(
+            zip(lesson.passage_answers, lesson.passage_answer_positions), 1
+        ):
+            parts = [
+                f"（{blank}）{_ANSWER_MARKS[pos]} {text}"
+                for blank, (pos, text) in enumerate(zip(positions, texts), 1)
+            ]
+            gb.para(doc, "GT_Body", f"【{idx}】" + "　".join(parts))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     save_docx(doc, out_path)
