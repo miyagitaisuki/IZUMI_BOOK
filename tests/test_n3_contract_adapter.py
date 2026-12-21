@@ -164,6 +164,9 @@ def test_kb_refs_pass_builder_gate_and_exported_contract_validates() -> None:
     assert len(contract["n3"]["homophones"]) == 4
     assert contract["culture_note"]["blocks"][-1] == {"type": "illustration", "code": "H-13.1"}
     assert [c["name"] for c in contract["characters"]] == ["いずみ先生", "はな", "ふみ", "なぎ先生"]
+    voice_profiles = {c["name"]: c["voice_profile"] for c in contract["characters"]}
+    assert voice_profiles["ふみ"].startswith("Nam, ")
+    assert voice_profiles["なぎ先生"].startswith("Nữ, ")
     assert contract["qbank_scope"]["kanji_list"] == ["議"]
 
 
