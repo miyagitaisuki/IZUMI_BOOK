@@ -16,7 +16,7 @@
 use crate::bake::plain;
 use crate::design::{IconToken, PageId, PedagogyRole, SectionKind, TableKind, ThemeId};
 use crate::publication::{project, Target};
-use crate::series::{JlptLevel, SeriesProfile};
+use crate::series::{n3_section_jp_kana, n3_section_vn_label, JlptLevel, SeriesProfile};
 use schemars::JsonSchema;
 use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
@@ -243,6 +243,9 @@ pub enum IrBlock {
     PatternBox {
         title: String,
         pattern: String,
+        /// N3 register label (`【硬い表現】`, `【話し言葉】`, `【書き・話し両方】`); empty for N5/N4.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        register: String,
         explanation: Vec<TextSpan>,
         examples: Vec<String>,
         notes: Vec<TextSpan>,
@@ -686,8 +689,39 @@ fn front_matter(lessons: &[Value]) -> LayoutSection {
     }
 }
 
+fn rich_text_plain_list(items: &[Value]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| {
+            spans_from_rich(item)
+                .iter()
+                .map(|span| span.text.clone())
+                .collect::<Vec<String>>()
+                .join("")
+        })
+        .filter(|text| !text.trim().is_empty())
+        .collect()
+}
+
+fn n3_part<'a>(lesson: &'a Value, key: &str) -> &'a [Value] {
+    lesson.get("n3").map(|n3| array_at(n3, key)).unwrap_or(&[])
+}
+
 fn dialogue_blocks_for(lesson: &Value) -> Vec<IrBlock> {
-    dialogue_blocks(array_at(lesson, "dialogues"))
+    let mut out: Vec<IrBlock> = Vec::new();
+    let context = rich_text_plain_list(n3_part(lesson, "context_text"));
+    if !context.is_empty() {
+        out.push(paragraph_plain(
+            "GT_SubHead",
+            "本文{ほんぶん}　Văn bản ngữ cảnh",
+        ));
+        out.push(IrBlock::ReadingPassage {
+            title: None,
+            text: context.join("\n"),
+        });
+    }
+    out.extend(dialogue_blocks(array_at(lesson, "dialogues")));
+    out
 }
 
 fn vocabulary_blocks(lesson: &Value) -> Vec<IrBlock> {
@@ -712,7 +746,7 @@ fn vocabulary_blocks(lesson: &Value) -> Vec<IrBlock> {
         ]);
         last_group = group.to_string();
     }
-    vec![semantic_table(
+    let mut blocks = vec![semantic_table(
         Some("vocab_four_column"),
         vec![
             "Nhóm".to_string(),
@@ -721,7 +755,26 @@ fn vocabulary_blocks(lesson: &Value) -> Vec<IrBlock> {
             "＊".to_string(),
         ],
         rows,
-    )]
+    )];
+    let onomatopoeia = n3_part(lesson, "onomatopoeia");
+    if !onomatopoeia.is_empty() {
+        let lines: Vec<TextSpan> = onomatopoeia
+            .iter()
+            .map(|pair| {
+                let cells = row_strings(pair);
+                let word = cells.first().cloned().unwrap_or_default();
+                let meaning = cells.get(1).cloned().unwrap_or_default();
+                TextSpan::normal(format!("・{word}：{meaning}"))
+            })
+            .collect();
+        blocks.push(IrBlock::CalloutCard {
+            role: SectionKind::Vocabulary.role(),
+            icon: IconToken::Important,
+            title: Some("オノマトペ".to_string()),
+            lines,
+        });
+    }
+    blocks
 }
 
 fn grammar_blocks(lesson: &Value) -> Vec<IrBlock> {
@@ -730,6 +783,7 @@ fn grammar_blocks(lesson: &Value) -> Vec<IrBlock> {
         .map(|point| IrBlock::PatternBox {
             title: value_str(point, "title").to_string(),
             pattern: value_str(point, "pattern").to_string(),
+            register: value_str(point, "register").to_string(),
             explanation: spans_from_rich(point.get("explanation").unwrap_or(&Value::Null)),
             examples: array_at(point, "examples").iter().map(plain).collect(),
             notes: rich_list_spans(array_at(point, "notes")),
@@ -738,16 +792,41 @@ fn grammar_blocks(lesson: &Value) -> Vec<IrBlock> {
 }
 
 fn expression_notes_blocks(lesson: &Value, kind: SectionKind) -> Vec<IrBlock> {
-    let notes = array_at(lesson, "expression_notes");
-    if notes.is_empty() {
-        return Vec::new();
+    let mut out: Vec<IrBlock> = Vec::new();
+    let contrast = n3_part(lesson, "contrast_rows");
+    if !contrast.is_empty() {
+        let rows: Vec<Vec<String>> = contrast
+            .iter()
+            .map(|row| {
+                vec![
+                    value_str(row, "pattern_pair").to_string(),
+                    format!("◯ {}", value_str(row, "correct_example")),
+                    format!("× {}", value_str(row, "wrong_example")),
+                    value_str(row, "explanation").to_string(),
+                ]
+            })
+            .collect();
+        out.push(semantic_table(
+            Some("n3_contrast"),
+            vec![
+                "Cặp cấu trúc".to_string(),
+                "◯ Dùng đúng".to_string(),
+                "× Dùng sai".to_string(),
+                "Giải thích".to_string(),
+            ],
+            rows,
+        ));
     }
-    vec![IrBlock::CalloutCard {
-        role: kind.role(),
-        icon: kind.icon(),
-        title: None,
-        lines: rich_list_spans(notes),
-    }]
+    let notes = array_at(lesson, "expression_notes");
+    if !notes.is_empty() {
+        out.push(IrBlock::CalloutCard {
+            role: kind.role(),
+            icon: kind.icon(),
+            title: None,
+            lines: rich_list_spans(notes),
+        });
+    }
+    out
 }
 
 fn exercise_blocks(
@@ -758,6 +837,33 @@ fn exercise_blocks(
 ) -> Result<Vec<IrBlock>, String> {
     let mut out: Vec<IrBlock> = Vec::new();
     let mut groups: Vec<String> = Vec::new();
+    if section == 5 {
+        let star = n3_part(lesson, "star_drills");
+        if !star.is_empty() {
+            out.push(paragraph_plain("GT_SubHead", "A. Bài tập dấu sao (★)"));
+            for item in star {
+                out.push(paragraph_plain("GT_Body", &plain(item)));
+            }
+        }
+        let passages = n3_part(lesson, "passage_drills");
+        if !passages.is_empty() {
+            out.push(paragraph_plain(
+                "GT_SubHead",
+                "B. Ngữ pháp đoạn văn (文章{ぶんしょう}の文法{ぶんぽう})",
+            ));
+            for item in passages {
+                let text = plain(item);
+                let kept: Vec<&str> = text
+                    .split('\n')
+                    .filter(|line| !line.trim().is_empty())
+                    .collect();
+                out.push(IrBlock::ReadingPassage {
+                    title: None,
+                    text: kept.join("\n"),
+                });
+            }
+        }
+    }
     for exercise in array_at(lesson, "exercises") {
         if exercise.get("section").and_then(Value::as_u64) != Some(u64::from(section)) {
             continue;
@@ -819,8 +925,13 @@ fn reading_writing_blocks(lesson: &Value) -> Vec<IrBlock> {
     let mut out: Vec<IrBlock> = Vec::new();
     let kanji = array_at(lesson, "kanji");
     let kanji_words = array_at(lesson, "kanji_words");
+    let mut part = 0usize;
     if !kanji.is_empty() || !kanji_words.is_empty() {
-        out.push(paragraph_plain("GT_SubHead", "Ⅰ　漢字{かんじ}　Chữ Hán"));
+        part += 1;
+        out.push(paragraph_plain(
+            "GT_SubHead",
+            &format!("{}　漢字{{かんじ}}　Chữ Hán", roman(part)),
+        ));
         for line in value_str(lesson, "kanji_intro")
             .split('\n')
             .filter(|line| !line.trim().is_empty())
@@ -853,8 +964,42 @@ fn reading_writing_blocks(lesson: &Value) -> Vec<IrBlock> {
             kanji_words.iter().map(row_strings).collect(),
         ));
     }
+    let homophones = n3_part(lesson, "homophones");
+    if !homophones.is_empty() {
+        part += 1;
+        out.push(paragraph_plain(
+            "GT_SubHead",
+            &format!("{}　同音異義語{{どうおんいぎご}}", roman(part)),
+        ));
+        out.push(semantic_table(
+            Some("kanji_words"),
+            vec![
+                "Từ".to_string(),
+                "Cách đọc".to_string(),
+                "Nghĩa".to_string(),
+            ],
+            homophones.iter().map(row_strings).collect(),
+        ));
+    }
+    let strategy = n3_part(lesson, "reading_strategy");
+    if !strategy.is_empty() {
+        let lines: Vec<TextSpan> = strategy
+            .iter()
+            .map(|tip| TextSpan::normal(format!("・{}", plain(tip))))
+            .collect();
+        out.push(IrBlock::CalloutCard {
+            role: SectionKind::ReadingWriting.role(),
+            icon: IconToken::Tip,
+            title: Some("読解{どっかい}のポイント".to_string()),
+            lines,
+        });
+    }
     if let Some(reading) = lesson.get("reading") {
-        out.push(paragraph_plain("GT_SubHead", "Ⅱ　読{よ}みもの　Bài đọc"));
+        part += 1;
+        out.push(paragraph_plain(
+            "GT_SubHead",
+            &format!("{}　読{{よ}}みもの　Bài đọc", roman(part)),
+        ));
         out.push(IrBlock::ReadingPassage {
             title: opt_value_str(reading, "title"),
             text: value_str(reading, "passage_ruby").to_string(),
@@ -866,9 +1011,10 @@ fn reading_writing_blocks(lesson: &Value) -> Vec<IrBlock> {
         out.extend(question_blocks(array_at(reading, "question_items")));
     }
     if let Some(writing) = lesson.get("writing") {
+        part += 1;
         out.push(paragraph_plain(
             "GT_SubHead",
-            "Ⅲ　書{か}くれんしゅう　Luyện viết",
+            &format!("{}　書{{か}}くれんしゅう　Luyện viết", roman(part)),
         ));
         let mut rows = vec![vec![FormCell::new(value_str(writing, "prompt"))]];
         let lines = writing.get("lines").and_then(Value::as_u64).unwrap_or(0);
@@ -975,6 +1121,7 @@ fn lesson_sections(
     lesson: &Value,
     profile: &SeriesProfile,
     book_id: &str,
+    level: JlptLevel,
 ) -> Result<Vec<LayoutSection>, String> {
     let raw_no = lesson.get("lesson_no").and_then(Value::as_u64).unwrap_or(0);
     let lesson_no =
@@ -1041,7 +1188,25 @@ fn lesson_sections(
             SectionKind::Practice => exercise_blocks(lesson, u32::from(number), &cues, book_id)?,
             SectionKind::ReadingWriting => reading_writing_blocks(lesson),
             SectionKind::ReviewPractice => {
-                exercise_blocks(lesson, u32::from(number), &cues, book_id)?
+                let mut blocks = exercise_blocks(lesson, u32::from(number), &cues, book_id)?;
+                if let Some(n3) = lesson.get("n3") {
+                    if let Some(prompt) = opt_value_str(n3, "info_search_prompt") {
+                        blocks.push(paragraph_plain(
+                            "GT_SubHead",
+                            "A. 情報検索{じょうほうけんさく}",
+                        ));
+                        blocks.push(paragraph_plain("GT_Body", &prompt));
+                    }
+                    let discussion = array_at(n3, "discussion_prompts");
+                    if !discussion.is_empty() {
+                        blocks.push(paragraph_plain("GT_SubHead", "B. Thảo luận quan điểm"));
+                        for prompt in discussion {
+                            blocks
+                                .push(paragraph_plain("GT_Body", &format!("・{}", plain(prompt))));
+                        }
+                    }
+                }
+                blocks
             }
             SectionKind::Culture => culture_blocks(lesson, &cues, book_id)?,
             SectionKind::SelfEvaluation => self_evaluation_blocks(lesson),
@@ -1050,18 +1215,29 @@ fn lesson_sections(
             continue;
         }
         let doc_kind = DocumentSectionKind::from_section(kind);
+        let (jp_kana, vn_label) = if level == JlptLevel::N3 {
+            (
+                n3_section_jp_kana(kind).to_string(),
+                n3_section_vn_label(kind).to_string(),
+            )
+        } else {
+            (
+                kind.jp_kana().to_string(),
+                profile.section_label(kind).to_string(),
+            )
+        };
         let mut blocks = vec![IrBlock::SectionHeader {
             section: doc_kind,
             number,
-            jp_kana: kind.jp_kana().to_string(),
-            vn_label: profile.section_label(kind).to_string(),
+            jp_kana,
+            vn_label: vn_label.clone(),
         }];
         blocks.extend(body);
         sections.push(LayoutSection {
             kind: doc_kind,
             number: Some(number),
             lesson_no: Some(lesson_no),
-            title: Some(profile.section_label(kind).to_string()),
+            title: Some(vn_label),
             blocks,
         });
     }
@@ -1254,7 +1430,7 @@ pub fn compile_layout_ir(
     let mut sections = Vec::new();
     sections.push(front_matter(lessons));
     for lesson in lessons {
-        sections.extend(lesson_sections(lesson, profile, &book_id)?);
+        sections.extend(lesson_sections(lesson, profile, &book_id, level)?);
     }
     if let Some(appendix) = projected.get("appendix").and_then(Value::as_object) {
         if !appendix.is_empty() {
@@ -1641,5 +1817,106 @@ mod tests {
         assert!(compact.contains("\"strip_3\""));
         assert!(compact.contains("\"strip_4\""));
         assert!(compact.contains("\"single\""));
+    }
+
+    fn n3_baked_book() -> Value {
+        let lesson = read_json_file(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/n3_sample/lesson_01.json"),
+        )
+        .expect("N3 fixture lesson");
+        bake_book(&[lesson], None, "", false).expect("bake N3").book
+    }
+
+    #[test]
+    fn n3_lesson_compiles_nine_n3_sections_and_register_labels() {
+        let book = n3_baked_book();
+        let doc = compile(&book, &sample_target());
+        assert_eq!(doc.book_id, "IZUMI_N3_B13");
+        assert_eq!(doc.jlpt_level, "N3");
+        let lesson_sections: Vec<&LayoutSection> = doc
+            .sections
+            .iter()
+            .filter(|section| {
+                !matches!(
+                    section.kind,
+                    DocumentSectionKind::FrontMatter
+                        | DocumentSectionKind::Lesson
+                        | DocumentSectionKind::Appendix
+                )
+            })
+            .collect();
+        assert_eq!(
+            lesson_sections.len(),
+            9,
+            "N3 lesson must emit all nine sections"
+        );
+        let titles: Vec<String> = lesson_sections
+            .iter()
+            .map(|section| section.title.clone().unwrap_or_default())
+            .collect();
+        assert_eq!(
+            titles,
+            vec![
+                "Văn bản ngữ cảnh & hội thoại",
+                "Từ vựng, collocation & từ tượng thanh/tượng hình",
+                "Ngữ pháp & nhãn văn phong",
+                "Bảng đối chiếu cấu trúc dễ nhầm",
+                "Bài tập thực hành (★ & ngữ pháp đoạn văn)",
+                "Kanji, từ đồng âm & chiến thuật đọc hiểu",
+                "Quét thông tin & thảo luận",
+                "Văn hóa công sở & xã hội hiện đại",
+                "Tự đánh giá 4 cột khớp Can-do",
+            ]
+        );
+        let headers: Vec<(u8, String, String)> = lesson_sections
+            .iter()
+            .filter_map(|section| {
+                section.blocks.iter().find_map(|block| match block {
+                    IrBlock::SectionHeader {
+                        number,
+                        jp_kana,
+                        vn_label,
+                        ..
+                    } => Some((*number, jp_kana.clone(), vn_label.clone())),
+                    _ => None,
+                })
+            })
+            .collect();
+        assert_eq!(headers.len(), 9);
+        assert_eq!(
+            headers[0],
+            (1, "本文{ほんぶん}・かいわ".to_string(), titles[0].clone())
+        );
+        assert_eq!(headers[2].1, "文法{ぶんぽう}・使{つか}い分{わ}け");
+        assert_eq!(headers[8].1, "じこひょうか");
+
+        let mut registers: Vec<String> = Vec::new();
+        let mut extras: Vec<String> = Vec::new();
+        for section in &lesson_sections {
+            for block in &section.blocks {
+                match block {
+                    IrBlock::PatternBox { register, .. } => registers.push(register.clone()),
+                    IrBlock::CalloutCard {
+                        title: Some(title), ..
+                    } => extras.push(title.clone()),
+                    IrBlock::SemanticTable {
+                        table_kind: Some(kind),
+                        ..
+                    } => extras.push(kind.clone()),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(
+            registers,
+            vec!["【書き・話し両方】", "【硬い表現】", "【話し言葉】"]
+        );
+        for expected in ["オノマトペ", "n3_contrast", "読解{どっかい}のポイント"] {
+            assert!(
+                extras.iter().any(|item| item == expected),
+                "missing N3 block {expected}: {extras:?}"
+            );
+        }
     }
 }

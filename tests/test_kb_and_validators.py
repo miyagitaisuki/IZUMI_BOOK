@@ -371,3 +371,294 @@ def test_build_kb_applies_vi_overrides(tmp_path: Path) -> None:
     assert errors == []
     assert warnings == []
 
+
+def test_grammar_extra_loader_and_dedupe_key(tmp_path: Path) -> None:
+    assert build_kb.grammar_dedupe_key("~うちに", "grammar", "While (before it changes)") == (
+        "〜うちに",
+        "grammar",
+        "while before it changes",
+    )
+    kb_root = tmp_path / "kb"
+    kb_root.mkdir()
+    extra = {
+        "schema": "izumi_book.n3_grammar_sources.v1",
+        "sources": [{"source_id": "mimi-n3-bunpou"}, {"source_id": "shin-kanzen-n3-bunpou"}],
+        "entries": [
+            {
+                "pattern": "〜ようになっている",
+                "slot": "grammar",
+                "romaji": "you ni natte iru",
+                "meaning_en": "be designed so that",
+                "meaning_vi": "được thiết kế để",
+                "formation": "Verb-dict + ようになっている",
+                "sources": [{"source_id": "mimi-n3-bunpou", "ref": "item:3"}],
+            }
+        ],
+    }
+    path = kb_root / "n3_grammar_extra.json"
+    path.write_text(json.dumps(extra, ensure_ascii=False), encoding="utf-8")
+    entries = build_kb._load_n3_grammar_extra(kb_root)
+    assert entries[0]["pattern"] == "〜ようになっている"
+    assert entries[0]["sources"] == [{"source_id": "mimi-n3-bunpou", "ref": "item:3"}]
+
+    bad = json.loads(json.dumps(extra))
+    bad["sources"] = [{"source_id": "soumatome-n3"}]
+    path.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="Soumatome"):
+        build_kb._load_n3_grammar_extra(kb_root)
+
+    bad2 = json.loads(json.dumps(extra))
+    bad2["sources"] = [{"source_id": "other-source"}]
+    bad2["entries"][0]["sources"] = [{"source_id": "other-source", "ref": "item:1"}]
+    path.write_text(json.dumps(bad2, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="disallowed source"):
+        build_kb._load_n3_grammar_extra(kb_root)
+
+
+def test_build_kb_merges_n3_grammar_sources_and_keeps_ids(tmp_path: Path) -> None:
+    kb_root = tmp_path / "sources"
+    out_dir = tmp_path / "out"
+    _write_synthetic_sources(kb_root)
+    extra = {
+        "schema": "izumi_book.n3_grammar_sources.v1",
+        "sources": [{"source_id": "mimi-n3-bunpou"}, {"source_id": "shin-kanzen-n3-bunpou"}],
+        "entries": [
+            {
+                "pattern": "〜は",
+                "slot": "grammar",
+                "romaji": "wa",
+                "meaning_en": "topic marker",
+                "meaning_vi": "trợ từ chủ đề",
+                "formation": "N + は",
+                "sources": [{"source_id": "mimi-n3-bunpou", "ref": "item:1"}],
+            },
+            {
+                "pattern": "〜ようになっている",
+                "slot": "grammar",
+                "romaji": "you ni natte iru",
+                "meaning_en": "be designed so that",
+                "meaning_vi": "được thiết kế để",
+                "formation": "Verb-dict + ようになっている",
+                "sources": [{"source_id": "shin-kanzen-n3-bunpou", "ref": "part1:1ka-9"}],
+            },
+        ],
+    }
+    (kb_root / "n3_grammar_extra.json").write_text(
+        json.dumps(extra, ensure_ascii=False), encoding="utf-8"
+    )
+
+    p1 = build_kb.build_kb(kb_root, out_dir)
+    by_pattern = {g["pattern"]: g for g in p1["grammar"]}
+    assert len(p1["grammar"]) == 2
+    assert by_pattern["〜は"]["kb_id"] == "GRM-0001"
+    assert by_pattern["〜は"]["level"] == "N5"
+    assert by_pattern["〜は"]["gloss_en"] == "topic marker"
+    assert "mimi-n3-bunpou:item:1" in by_pattern["〜は"]["source_refs"]
+    assert by_pattern["〜ようになっている"]["kb_id"] == "GRM-0002"
+    assert by_pattern["〜ようになっている"]["level"] == "N3"
+    assert by_pattern["〜ようになっている"]["vi_status"] == "draft"
+    assert by_pattern["〜ようになっている"]["source_refs"] == ["shin-kanzen-n3-bunpou:part1:1ka-9"]
+
+    p2 = build_kb.build_kb(kb_root, out_dir)
+    assert {g["kb_id"]: g["pattern"] for g in p2["grammar"]} == {
+        g["kb_id"]: g["pattern"] for g in p1["grammar"]
+    }
+
+
+def _n3_kanji(kb_id: str, ch: str) -> dict[str, Any]:
+    return {
+        "kb_id": kb_id,
+        "key": ch,
+        "character": ch,
+        "level": "N3",
+        "onyomi": ["コウ"],
+        "kunyomi": [],
+        "grade": 4,
+        "strokes": 8,
+        "freq": 100,
+        "vi_status": "reviewed",
+    }
+
+
+def _n3_vocab(kb_id: str, word: str, reading: str = "かいぎ") -> dict[str, Any]:
+    return {"kb_id": kb_id, "key": f"{word}|{reading}", "word": word, "reading": reading, "level": "N3"}
+
+
+def _n3_grammar(kb_id: str, pattern: str) -> dict[str, Any]:
+    return {"kb_id": kb_id, "key": pattern, "pattern": pattern, "romaji": "x", "level": "N3"}
+
+
+def test_allocate_n3_with_frozen_rows_keeps_primary_unique() -> None:
+    kanji = [_n3_kanji("KNJ-1001", "敗"), _n3_kanji("KNJ-1002", "議"), _n3_kanji("KNJ-1003", "防"), _n3_kanji("KNJ-1004", "災")]
+    vocab = [_n3_vocab("VOC-10001", "会議"), _n3_vocab("VOC-10002", "災害")]
+    grammar = [_n3_grammar("GRM-1001", "〜うちに"), _n3_grammar("GRM-1002", "〜おかげで")]
+    frozen = [
+        {"book": 13, "lesson_no": 1, "slot_type": "kanji", "kb_id": "KNJ-1001", "display": "敗", "reading": "ハイ", "role": "primary", "note": "vi=reviewed"},
+        {"book": 13, "lesson_no": 1, "slot_type": "grammar", "kb_id": "GRM-1001", "display": "〜うちに", "reading": "uchi ni", "role": "primary", "note": ""},
+        {"book": 13, "lesson_no": 1, "slot_type": "vocab", "kb_id": "VOC-10001", "display": "会議", "reading": "かいぎ", "role": "primary", "note": "needs_furigana:議"},
+    ]
+    rows = build_kb.allocate_n3(kanji, vocab, grammar, frozen_rows=frozen)
+
+    frozen_out = [r for r in rows if r["book"] == 13]
+    assert sorted(r["kb_id"] for r in frozen_out) == ["GRM-1001", "KNJ-1001", "VOC-10001"]
+    assert all("consumed_by=b13" in r["note"] for r in frozen_out)
+    assert {r["kb_id"] for r in rows if r["slot_type"] == "kanji" and r["book"] != 13} == {
+        "KNJ-1002", "KNJ-1003", "KNJ-1004"
+    }
+    assert {r["kb_id"] for r in rows if r["slot_type"] == "grammar" and r["book"] != 13} == {"GRM-1002"}
+    assert {r["kb_id"] for r in rows if r["slot_type"] == "vocab" and r["book"] != 13} == {"VOC-10002"}
+    assert all(14 <= int(r["book"]) <= 21 for r in rows if int(r["book"]) != 13)
+    prim = [r["kb_id"] for r in rows if r["role"] == "primary"]
+    assert len(prim) == len(set(prim))
+
+    with pytest.raises(ValueError, match="unknown"):
+        build_kb.allocate_n3(kanji, vocab, grammar, frozen_rows=[dict(frozen[0], kb_id="KNJ-9999")])
+    with pytest.raises(ValueError, match="Duplicate primary"):
+        build_kb.allocate_n3(kanji, vocab, grammar, frozen_rows=[frozen[0], dict(frozen[0])])
+    with pytest.raises(ValueError, match="exceeds ceiling"):
+        chars7 = "敗議防災王育求"
+        kanji7 = [_n3_kanji(f"KNJ-{2000+i}", ch) for i, ch in enumerate(chars7)]
+        many = [
+            {"book": 13, "lesson_no": 1, "slot_type": "kanji", "kb_id": k["kb_id"], "display": k["character"],
+             "reading": "", "role": "primary", "note": ""}
+            for k in kanji7
+        ]
+        build_kb.allocate_n3(kanji7, vocab, grammar, frozen_rows=many)
+
+
+def test_classify_furigana_rows_forward_external_mixed() -> None:
+    rows = [
+        {"book": 13, "lesson_no": 2, "slot_type": "kanji", "kb_id": "K1", "display": "議", "role": "primary", "note": ""},
+        {"book": 13, "lesson_no": 4, "slot_type": "kanji", "kb_id": "K2", "display": "優", "role": "primary", "note": ""},
+        {"book": 13, "lesson_no": 1, "slot_type": "vocab", "kb_id": "V1", "display": "議員", "role": "primary", "note": "needs_furigana:議"},
+        {"book": 13, "lesson_no": 3, "slot_type": "vocab", "kb_id": "V2", "display": "俳優", "role": "primary", "note": "needs_furigana:俳優"},
+        {"book": 13, "lesson_no": 5, "slot_type": "vocab", "kb_id": "V3", "display": "悪魔", "role": "primary", "note": "needs_furigana:悪魔"},
+        {"book": 13, "lesson_no": 1, "slot_type": "vocab", "kb_id": "V4", "display": "会議", "role": "primary", "note": ""},
+    ]
+    counts = build_kb.classify_furigana_rows(rows)
+    assert counts == {"forward_ref": 1, "mixed": 1, "external_n2_n1": 1}
+    assert rows[2]["furigana_kind"] == "forward_ref" and rows[2]["ruby_required"] == "true"
+    assert rows[3]["furigana_kind"] == "mixed" and rows[3]["ruby_required"] == "true"
+    assert rows[4]["furigana_kind"] == "external_n2_n1" and rows[4]["ruby_required"] == "true"
+    assert rows[5]["furigana_kind"] == "" and rows[5]["ruby_required"] == "false"
+
+
+def _write_alloc_rows(path: Path, rows: list[dict[str, Any]]) -> None:
+    fields = ALLOC_FIELDNAMES + ["prerequisite", "preview_book"]
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        for row in rows:
+            w.writerow({k: row.get(k, "") for k in fields})
+
+
+def test_curriculum_map_level_ceilings_and_teaching_order(tmp_path: Path) -> None:
+    rows: list[dict[str, Any]] = []
+    for i in range(6):  # N3 ceiling 6: allowed
+        rows.append({"book": 13, "lesson_no": 1, "slot_type": "kanji", "kb_id": f"KNJ-{1000+i}",
+                     "display": "字", "reading": "", "role": "primary", "note": ""})
+    for i in range(7):  # N3 ceiling 6: exceeded
+        rows.append({"book": 13, "lesson_no": 2, "slot_type": "kanji", "kb_id": f"KNJ-{1100+i}",
+                     "display": "字", "reading": "", "role": "primary", "note": ""})
+    for i in range(6):  # N4 ceiling 5: exceeded
+        rows.append({"book": 7, "lesson_no": 1, "slot_type": "kanji", "kb_id": f"KNJ-{1200+i}",
+                     "display": "字", "reading": "", "role": "primary", "note": ""})
+    # review before primary (error) and review after primary (valid)
+    rows.append({"book": 13, "lesson_no": 3, "slot_type": "grammar", "kb_id": "GRM-9001",
+                 "display": "〜a", "reading": "", "role": "review", "note": ""})
+    rows.append({"book": 13, "lesson_no": 4, "slot_type": "grammar", "kb_id": "GRM-9001",
+                 "display": "〜a", "reading": "", "role": "primary", "note": ""})
+    rows.append({"book": 13, "lesson_no": 5, "slot_type": "grammar", "kb_id": "GRM-9001",
+                 "display": "〜a", "reading": "", "role": "review", "note": ""})
+    # prerequisites: ok (KNJ-1000 primary in B13-L1), missing, self-reference
+    rows.append({"book": 13, "lesson_no": 6, "slot_type": "grammar", "kb_id": "GRM-9002",
+                 "display": "〜b", "reading": "", "role": "primary", "note": "",
+                 "prerequisite": "KNJ-1000"})
+    rows.append({"book": 13, "lesson_no": 6, "slot_type": "grammar", "kb_id": "GRM-9003",
+                 "display": "〜c", "reading": "", "role": "primary", "note": "",
+                 "prerequisite": "GRM-7777"})
+    rows.append({"book": 13, "lesson_no": 7, "slot_type": "grammar", "kb_id": "GRM-9004",
+                 "display": "〜d", "reading": "", "role": "primary", "note": "",
+                 "prerequisite": "GRM-9004"})
+    alloc = tmp_path / "alloc.csv"
+    _write_alloc_rows(alloc, rows)
+
+    errors, _ = validate_curriculum_map.validate_allocation_csv(alloc)
+    assert any("B13-L2: 7 primary kanji exceeds ceiling (6) [level N3]" in e for e in errors)
+    assert any("B07-L1: 6 primary kanji exceeds ceiling (5) [level N4]" in e for e in errors)
+    assert not any("B13-L1: 6 primary kanji exceeds ceiling" in e for e in errors)
+    assert any("review of kb_id 'GRM-9001' appears before its primary" in e for e in errors)
+    assert sum(1 for e in errors if "GRM-9001" in e) == 1
+    assert any("prerequisite kb_id 'GRM-7777' not taught before" in e for e in errors)
+    assert any("lists itself as prerequisite" in e for e in errors)
+    assert not any("KNJ-1000" in e for e in errors)
+
+
+def test_curriculum_map_kb_refs_and_kb_crosscheck(tmp_path: Path) -> None:
+    alloc = tmp_path / "alloc.csv"
+    rows = [
+        {"book": 13, "lesson_no": 1, "slot_type": "kanji", "kb_id": "KNJ-0001", "display": "敗",
+         "reading": "ハイ", "role": "primary", "note": ""},
+        {"book": 13, "lesson_no": 1, "slot_type": "grammar", "kb_id": "GRM-0001", "display": "〜うちに",
+         "reading": "uchi ni", "role": "primary", "note": ""},
+        {"book": 13, "lesson_no": 2, "slot_type": "vocab", "kb_id": "VOC-00001", "display": "会議",
+         "reading": "かいぎ", "role": "primary", "note": ""},
+    ]
+    _write_alloc_rows(alloc, rows)
+
+    kb_path = tmp_path / "kb_v1.json"
+    kb_path.write_text(
+        json.dumps(
+            {
+                "kanji": [{"kb_id": "KNJ-0001", "character": "敗", "level": "N3"}],
+                "grammar": [{"kb_id": "GRM-0001", "pattern": "〜うちに", "level": "N3"}],
+                "vocab": [{"kb_id": "VOC-00001", "word": "会議", "level": "N3"}],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    kb_errors, _ = validate_curriculum_map.validate_allocation_against_kb(alloc, kb_path)
+    assert kb_errors == []
+
+    bad_kb = tmp_path / "kb_bad.json"
+    bad_kb.write_text(
+        json.dumps(
+            {"kanji": [{"kb_id": "KNJ-0001", "character": "日", "level": "N4"}], "grammar": [], "vocab": []},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    bad_errors, _ = validate_curriculum_map.validate_allocation_against_kb(alloc, bad_kb)
+    assert any("with KB level 'N4'" in e for e in bad_errors)
+    assert any("not found in KB" in e for e in bad_errors)
+
+    refs_path = tmp_path / "kb_refs.json"
+    refs_path.write_text(
+        json.dumps(
+            {
+                "book": 13,
+                "lessons": [
+                    {"lesson_no": 1, "kb_refs": [
+                        {"slot_type": "kanji", "kb_id": "KNJ-0001"},
+                        {"slot_type": "grammar", "kb_id": "GRM-0001"},
+                    ]},
+                    {"lesson_no": 2, "kb_refs": [{"slot_type": "vocab", "kb_id": "VOC-00001"}]},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    ref_errors, _ = validate_curriculum_map.validate_kb_refs(alloc, refs_path)
+    assert ref_errors == []
+
+    bad_refs = json.loads(refs_path.read_text(encoding="utf-8"))
+    bad_refs["lessons"][0]["kb_refs"] = [{"slot_type": "kanji", "kb_id": "KNJ-0001"}]
+    bad_refs["lessons"][1]["kb_refs"].append({"slot_type": "grammar", "kb_id": "GRM-0001"})
+    refs_path.write_text(json.dumps(bad_refs, ensure_ascii=False), encoding="utf-8")
+    ref_errors, _ = validate_curriculum_map.validate_kb_refs(alloc, refs_path)
+    assert any("allocation primary grammar kb_id 'GRM-0001' is missing from kb_refs" in e for e in ref_errors)
+    assert any("grammar kb_id 'GRM-0001' is not a primary allocation row" in e for e in ref_errors)
+
+

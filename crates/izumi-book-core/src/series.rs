@@ -47,6 +47,42 @@ pub const N3_REGISTER_RUBY: [(&str, &str); 3] = [
         "【書{か}き・話{はな}し両方{りょうほう}】",
     ),
 ];
+/// N3 nine-section Japanese kana labels with ruby (`n3_builder._SECTION_JP_RUBY`).
+pub const N3_SECTION_JP_KANA: [&str; 9] = [
+    "本文{ほんぶん}・かいわ",
+    "語彙{ごい}・連語{れんご}",
+    "文法{ぶんぽう}・使{つか}い分{わ}け",
+    "使{つか}い分{わ}け・表現{ひょうげん}ノート",
+    "実践{じっせん}れんしゅう",
+    "よみかき",
+    "まとめのれんしゅう",
+    "ぶんか",
+    "じこひょうか",
+];
+/// N3 nine-section Vietnamese labels (`n3_builder.N3_SECTION_SPECS[].label_vn`).
+pub const N3_SECTION_VN_LABEL: [&str; 9] = [
+    "Văn bản ngữ cảnh & hội thoại",
+    "Từ vựng, collocation & từ tượng thanh/tượng hình",
+    "Ngữ pháp & nhãn văn phong",
+    "Bảng đối chiếu cấu trúc dễ nhầm",
+    "Bài tập thực hành (★ & ngữ pháp đoạn văn)",
+    "Kanji, từ đồng âm & chiến thuật đọc hiểu",
+    "Quét thông tin & thảo luận",
+    "Văn hóa công sở & xã hội hiện đại",
+    "Tự đánh giá 4 cột khớp Can-do",
+];
+
+/// Japanese kana label (with ruby) of an N3 lesson section.
+pub fn n3_section_jp_kana(kind: SectionKind) -> &'static str {
+    let index = (kind.number() as usize).saturating_sub(1);
+    N3_SECTION_JP_KANA.get(index).copied().unwrap_or("")
+}
+
+/// Vietnamese label of an N3 lesson section.
+pub fn n3_section_vn_label(kind: SectionKind) -> &'static str {
+    let index = (kind.number() as usize).saturating_sub(1);
+    N3_SECTION_VN_LABEL.get(index).copied().unwrap_or("")
+}
 /// Default title of the IZUMI series (`config.BookConfig.book_title`).
 pub const IZUMI_BOOK_TITLE: &str = "IZUMI BOOK · Giáo trình Tiếng Nhật Hiện đại";
 

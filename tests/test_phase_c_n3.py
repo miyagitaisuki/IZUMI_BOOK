@@ -127,6 +127,12 @@ def _make_sample_n3_kb() -> tuple[list[dict], list[dict], list[dict]]:
     return kanji, vocab, grammar
 
 
+SAMPLE_LEARNED_KANJI_BEFORE = (
+    "来週新始会議準備進私毎日練習次文入選事対象対称意意見何気发言発"
+    "王子天行最選大学度私本文"
+)
+
+
 def _make_sample_lesson(book_no: int = 13, lesson_no: int = 1) -> N3LessonData:
     return N3LessonData(
         book_no=book_no,
@@ -139,8 +145,13 @@ def _make_sample_lesson(book_no: int = 13, lesson_no: int = 1) -> N3LessonData:
             "Phân biệt văn nói và văn viết lịch sự",
             "Tóm tắt ý chính của đoạn văn ngắn",
         ],
-        context_text=["来週{らいしゅう}から新{あたら}しいプロジェクトが始{はじ}まります。"],
-        dialogue_lines=[("いずみ先生", "みなさん、準備{じゅんび}はいいですか。")],
+        context_text=[
+            "来週{らいしゅう}から新{あたら}しいプロジェクトが始{はじ}まります。",
+            "みんなで会議{かいぎ}の準備{じゅんび}を進{すす}めましょう。",
+        ],
+        dialogue_lines=[
+            ("いずみ先生", "みなさん、来週{らいしゅう}の会議{かいぎ}の準備{じゅんび}はいいですか。"),
+        ],
         audio_code="13-01",
         vocab_items=[
             N3VocabItem("Danh từ", "会議{かいぎ}", "Cuộc họp", "会議{かいぎ}を開{ひら}く"),
@@ -162,19 +173,34 @@ def _make_sample_lesson(book_no: int = 13, lesson_no: int = 1) -> N3LessonData:
                 "Chủ ý cá nhân vs quyết định khách quan",
             ),
         ],
-        star_drills=["私{わたし}は　＿　＿　★　＿　ことにしました。"],
-        passage_drills=["次{つぎ}の文章{ぶんしょう}の（1）に入{はい}る最{もっと}もよいものを選{えら}びなさい。"],
+        star_drills=["私{わたし}は　＿　＿　★　＿　ことにしました。\n　　① 毎日{まいにち}　② 練習{れんしゅう}　③ する　④ ことを"],
+        passage_drills=[
+            (
+                "次{つぎ}の文{ぶん}の（ 1 ）〜（ 2 ）に入{はい}る最{もっと}もよいものを選{えら}びなさい。\n"
+                "毎日{まいにち}練習{れんしゅう}する（ 1 ）、会議{かいぎ}で発表{はっぴょう}する（ 2 ）。\n"
+                "（ 1 ）1. ことにして　2. まで　3. ので　4. より\n"
+                "（ 2 ）1. まで　2. ことにした　3. ため　4. ようだ"
+            ),
+        ],
         kanji_cards=[
             N3KanjiCard("議", ["ギ"], [], "Thảo luận, nghị luận", [("会議{かいぎ}", "かいぎ", "Cuộc họp")]),
         ],
-        homophones=[("会議{かいぎ}", "かいぎ", "Cuộc họp"), ("懐疑{かいぎ}", "かいぎ", "Sự hoài nghi")],
+        homophones=[
+            ("会議{かいぎ}", "かいぎ", "Cuộc họp"),
+            ("懐疑{かいぎ}", "かいぎ", "Sự hoài nghi"),
+            ("対象{たいしょう}", "たいしょう", "Đối tượng"),
+            ("対称{たいしょう}", "たいしょう", "Sự đối xứng"),
+        ],
         reading_strategy=["Xác định câu chủ đề ở đầu hoặc cuối đoạn văn."],
         info_search_prompt="Đọc lịch họp và tìm giờ bắt đầu.",
-        discussion_prompts=["Làm việc nhóm có lợi ích gì?"],
+        discussion_prompts=["会議{かいぎ}で意見{いけん}を言{い}うとき、何{なに}に気{き}をつけますか。"],
         culture_title="Văn hóa họp ở Nhật",
         culture_paragraphs=["Chuẩn bị tài liệu trước cuộc họp giúp tiết kiệm thời gian."],
         culture_pic_code="H-13.1",
         culture_pic_desc="Minh họa phòng họp đại học IMEJI",
+        star_answers=[("③", "私{わたし}は毎日{まいにち}練習{れんしゅう}することにしました。")],
+        passage_answers=[["ことにして", "ことにした"]],
+        passage_answer_positions=[[1, 2]],
     )
 
 
@@ -293,6 +319,7 @@ def test_validate_n3_lesson_and_book_catch_violations() -> None:
         book_no=13,
         title="IZUMI BOOK 13",
         audio_engine="voicevox",
+        learned_kanji_before=SAMPLE_LEARNED_KANJI_BEFORE,
         lessons=[_make_sample_lesson(13, 1), _make_sample_lesson(13, 2)],
     )
     b_errs = validate_n3_book(book)
@@ -304,6 +331,7 @@ def test_build_n3_booklet_docx_creates_valid_cantsplit_docx(tmp_path: Path) -> N
     book = N3BookData(
         book_no=13,
         title="IZUMI BOOK 13 (N3)",
+        learned_kanji_before=SAMPLE_LEARNED_KANJI_BEFORE,
         lessons=[_make_sample_lesson(13, 1)],
     )
     out = build_n3_booklet_docx(book, tmp_path / "b13_sample.docx")
@@ -339,9 +367,17 @@ def test_build_n3_booklet_docx_multi_lesson_passes_audit_and_zero_warnings(
     lesson2.kanji_cards = [
         N3KanjiCard("王", ["オウ"], [], "Vua", [("王子{おうじ}", "おうじ", "Hoàng tử")]),
     ]
+    lesson2.context_text = [
+        "王子{おうじ}は来週{らいしゅう}から新{あたら}しいプロジェクトを始{はじ}めます。",
+        "みんなで会議{かいぎ}の準備{じゅんび}を進{すす}めましょう。",
+    ]
+    lesson2.dialogue_lines = [
+        ("いずみ先生", "みなさん、来週{らいしゅう}の会議{かいぎ}の準備{じゅんび}はいいですか。"),
+    ]
     book = N3BookData(
         book_no=13,
         title="日本語 N3 — Cuốn 13",
+        learned_kanji_before=SAMPLE_LEARNED_KANJI_BEFORE,
         lessons=[lesson1, lesson2],
     )
     out = build_n3_booklet_docx(book, tmp_path / "b13_multi.docx")
@@ -350,7 +386,7 @@ def test_build_n3_booklet_docx_multi_lesson_passes_audit_and_zero_warnings(
     assert json.loads(warnings_file.read_text(encoding="utf-8")) == []
 
     doc = Document(str(out))
-    assert len(doc.sections) == 3  # front matter (TOC + Characters) + 2 lessons
+    assert len(doc.sections) == 4  # front matter + 2 lessons + answer-key appendix (付録)
 
     report = audit_docx(
         out,
@@ -368,12 +404,15 @@ def test_n3_icons_after_headings_reading_box_and_kanji_trace(tmp_path: Path) -> 
     book = N3BookData(
         book_no=13,
         title="IZUMI BOOK 13",
+        learned_kanji_before=SAMPLE_LEARNED_KANJI_BEFORE,
         lessons=[_make_sample_lesson(13, 1)],
     )
     book.lessons[0].context_text = ["【お知{し}らせ】テスト", "本文{ほんぶん}です。"]
     book.lessons[0].passage_drills = [
-        "選{えら}びなさい。\n【大学{だいがく}】\nこれはテストだ。\n（ 1 ）1. は　2. が"
+        "選{えら}びなさい。\n【大学{だいがく}】\nこれはテストだ。\n（ 1 ）1. は　2. が\n（ 2 ）1. を　2. に"
     ]
+    book.lessons[0].passage_answers = [["は", "を"]]
+    book.lessons[0].passage_answer_positions = [[1, 1]]
     out = build_n3_booklet_docx(book, tmp_path / "b13_icons.docx")
 
     w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"

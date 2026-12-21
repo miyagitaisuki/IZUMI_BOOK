@@ -11,7 +11,7 @@
 //! absent optional field stays byte-identical to what the Python pipeline writes, so the
 //! 21-booklet series and `IZUMI_STUDIO_RUST` / `demix` keep working untouched.
 
-use crate::series::{JlptLevel, SeriesProfile, AUDIO_ENGINE};
+use crate::series::{JlptLevel, SeriesProfile, AUDIO_ENGINE, N3_ALLOWED_REGISTERS};
 use fancy_regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -219,6 +219,52 @@ pub struct GrammarPoint {
     pub stable_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<RichText>>,
+    /// N3 register label (`【硬い表現】`, `【話し言葉】`, `【書き・話し両方】`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub register: Option<String>,
+}
+
+/// Knowledge-base reference of a lesson (`kb_refs[]`; optional, N3).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct KbRef {
+    pub slot_type: String,
+    pub kb_id: String,
+}
+
+/// One row of the N3 contrast table (`n3.contrast_rows[]`).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct N3ContrastRow {
+    pub pattern_pair: String,
+    pub correct_example: String,
+    pub wrong_example: String,
+    pub explanation: String,
+}
+
+/// Optional N3 9-section extension payload (`n3`); every part is optional so
+/// N5/N4 contracts and partial N3 lessons stay valid.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct N3Extension {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_text: Option<Vec<RichText>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onomatopoeia: Option<Vec<Vec<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contrast_rows: Option<Vec<N3ContrastRow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub star_drills: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage_drills: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homophones: Option<Vec<Vec<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_strategy: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub info_search_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discussion_prompts: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -363,6 +409,12 @@ pub struct LessonContractV1 {
     pub writing: Option<Writing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub culture_note: Option<CultureNote>,
+    /// Optional N3 knowledge-base references (`kb_id` backfill).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kb_refs: Option<Vec<KbRef>>,
+    /// Optional N3 9-section payload (context text, onomatopoeia, contrast, drills, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n3: Option<N3Extension>,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -453,6 +505,20 @@ fn check_rich_text(value: &RichText, path: &str, errors: &mut Vec<String>) {
                 check_span(&span.text, format!("{path}[{i}].text"), errors);
             }
         }
+    }
+}
+
+fn check_plain_text(text: &str, path: &str, errors: &mut Vec<String>) {
+    if text.is_empty() {
+        errors.push(format!("{path}: must not be empty"));
+    }
+    match word_xml_regex() {
+        Ok(regex) => {
+            if regex.find(text).ok().flatten().is_some() {
+                errors.push(format!("{path}: raw Word XML is not allowed in text"));
+            }
+        }
+        Err(err) => errors.push(format!("{path}: cannot compile Word XML regex: {err}")),
     }
 }
 
@@ -638,6 +704,109 @@ pub fn validate_contract(value: &Value) -> Result<LessonContractV1, Vec<String>>
             for (j, note) in notes.iter().enumerate() {
                 check_rich_text(note, &format!("{at}.notes[{j}]"), &mut errors);
             }
+        }
+        match &point.register {
+            Some(label) => {
+                if !N3_ALLOWED_REGISTERS.contains(&label.as_str()) {
+                    errors.push(format!(
+                        "{at}.register: '{label}' is not one of {}",
+                        N3_ALLOWED_REGISTERS.join(", ")
+                    ));
+                }
+            }
+            None if typed.jlpt_level == JlptLevel::N3 => {
+                errors.push(format!("{at}.register: required for N3 lessons"));
+            }
+            None => {}
+        }
+    }
+    if let Some(refs) = &typed.kb_refs {
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for (i, item) in refs.iter().enumerate() {
+            let at = format!("kb_refs[{i}]");
+            if !matches!(item.slot_type.as_str(), "kanji" | "vocab" | "grammar") {
+                errors.push(format!(
+                    "{at}.slot_type: '{}' must be kanji, vocab or grammar",
+                    item.slot_type
+                ));
+            }
+            if item.kb_id.trim().is_empty() {
+                errors.push(format!("{at}.kb_id: must not be empty"));
+            }
+            let key = (item.slot_type.clone(), item.kb_id.clone());
+            if seen.contains(&key) {
+                errors.push(format!(
+                    "{at}: duplicate kb_ref {}:{}",
+                    item.slot_type, item.kb_id
+                ));
+            } else {
+                seen.push(key);
+            }
+        }
+    }
+    if let Some(n3) = &typed.n3 {
+        if let Some(context) = &n3.context_text {
+            for (i, text) in context.iter().enumerate() {
+                check_rich_text(text, &format!("n3.context_text[{i}]"), &mut errors);
+            }
+        }
+        if let Some(pairs) = &n3.onomatopoeia {
+            for (i, pair) in pairs.iter().enumerate() {
+                if pair.len() != 2 {
+                    errors.push(format!(
+                        "n3.onomatopoeia[{i}]: must hold exactly 2 strings (word, meaning)"
+                    ));
+                }
+                for (j, text) in pair.iter().enumerate() {
+                    check_plain_text(text, &format!("n3.onomatopoeia[{i}][{j}]"), &mut errors);
+                }
+            }
+        }
+        if let Some(rows) = &n3.contrast_rows {
+            for (i, row) in rows.iter().enumerate() {
+                for (name, text) in [
+                    ("pattern_pair", &row.pattern_pair),
+                    ("correct_example", &row.correct_example),
+                    ("wrong_example", &row.wrong_example),
+                    ("explanation", &row.explanation),
+                ] {
+                    check_plain_text(text, &format!("n3.contrast_rows[{i}].{name}"), &mut errors);
+                }
+            }
+        }
+        for (name, items) in [
+            ("star_drills", n3.star_drills.as_deref().unwrap_or(&[])),
+            (
+                "passage_drills",
+                n3.passage_drills.as_deref().unwrap_or(&[]),
+            ),
+            (
+                "reading_strategy",
+                n3.reading_strategy.as_deref().unwrap_or(&[]),
+            ),
+            (
+                "discussion_prompts",
+                n3.discussion_prompts.as_deref().unwrap_or(&[]),
+            ),
+        ] {
+            for (i, text) in items.iter().enumerate() {
+                check_plain_text(text, &format!("n3.{name}[{i}]"), &mut errors);
+            }
+        }
+        if let Some(pairs) = &n3.homophones {
+            for (i, pair) in pairs.iter().enumerate() {
+                if pair.len() != 3 {
+                    errors.push(format!(
+                        "n3.homophones[{i}]: must hold exactly 3 strings (word_ruby, reading, meaning)"
+                    ));
+                }
+                for (j, text) in pair.iter().enumerate() {
+                    check_plain_text(text, &format!("n3.homophones[{i}][{j}]"), &mut errors);
+                }
+            }
+        }
+        if let Some(prompt) = &n3.info_search_prompt {
+            check_plain_text(prompt, "n3.info_search_prompt", &mut errors);
         }
     }
     for (i, kanji) in typed.kanji.iter().enumerate() {
@@ -1180,5 +1349,84 @@ mod tests {
         travel.series_code = "IZUMI_TRAVEL".to_string();
         let scope = qbank_chapter_scope(&contract, &travel).expect("scope");
         assert_eq!(scope["course_code"], "IZUMI_TRAVEL_N5_B01");
+    }
+
+    #[test]
+    fn n3_extension_is_optional_and_validated() {
+        let mut contract = sample_contract();
+        contract["jlpt_level"] = json!("N3");
+        contract["booklet_no"] = json!(13);
+        contract["grammar_points"][0]["register"] = json!("【硬い表現】");
+        contract["grammar_points"][1]["register"] = json!("【書き・話し両方】");
+        contract["kb_refs"] = json!([
+            {"slot_type": "kanji", "kb_id": "KNJ-0398"},
+            {"slot_type": "grammar", "kb_id": "GRM-0002"}
+        ]);
+        contract["n3"] = json!({
+            "context_text": ["【お知{し}らせ】本文{ほんぶん}です。"],
+            "onomatopoeia": [["うっかり", "lỡ quên"]],
+            "contrast_rows": [{
+                "pattern_pair": "A / B",
+                "correct_example": "A です。",
+                "wrong_example": "B です。",
+                "explanation": "Giải thích."
+            }],
+            "star_drills": ["1. 問題{もんだい}です。"],
+            "passage_drills": ["文{ぶん}です。"],
+            "homophones": [["校正{こうせい}", "こうせい", "hiệu đính"]],
+            "reading_strategy": ["Chú ý trợ từ."],
+            "info_search_prompt": "Tìm thông tin.",
+            "discussion_prompts": ["Bạn nghĩ sao?"]
+        });
+        validate_contract(&contract).expect("N3 extension must validate");
+
+        // N5 sample (no register / kb_refs / n3) still validates: optional fields.
+        let n5 = sample_contract();
+        assert_eq!(n5["jlpt_level"], "N5");
+        validate_contract(&n5).expect("N5 contract");
+
+        // register is required for N3 lessons
+        let mut missing = contract.clone();
+        missing["grammar_points"][0]
+            .as_object_mut()
+            .expect("grammar point")
+            .remove("register");
+        let errors = validate_contract(&missing).expect_err("missing register");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("register: required for N3")),
+            "{errors:?}"
+        );
+
+        // invalid register label
+        let mut bad_label = contract.clone();
+        bad_label["grammar_points"][0]["register"] = json!("【Sai】");
+        let errors = validate_contract(&bad_label).expect_err("invalid register");
+        assert!(
+            errors.iter().any(|e| e.contains("is not one of")),
+            "{errors:?}"
+        );
+
+        // duplicate kb_refs
+        let mut dup = contract.clone();
+        dup["kb_refs"] = json!([
+            {"slot_type": "kanji", "kb_id": "KNJ-0398"},
+            {"slot_type": "kanji", "kb_id": "KNJ-0398"}
+        ]);
+        let errors = validate_contract(&dup).expect_err("duplicate kb_refs");
+        assert!(
+            errors.iter().any(|e| e.contains("duplicate kb_ref")),
+            "{errors:?}"
+        );
+
+        // malformed n3 payloads are refused
+        let mut bad_pairs = contract.clone();
+        bad_pairs["n3"]["onomatopoeia"] = json!([["only-one"]]);
+        assert!(validate_contract(&bad_pairs).is_err());
+        let mut word_xml = contract.clone();
+        word_xml["n3"]["star_drills"] = json!(["<w:r>x</w:r>"]);
+        let errors = validate_contract(&word_xml).expect_err("word xml in n3");
+        assert!(errors.iter().any(|e| e.contains("Word XML")), "{errors:?}");
     }
 }

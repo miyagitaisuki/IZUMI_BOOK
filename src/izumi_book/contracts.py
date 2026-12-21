@@ -10,6 +10,7 @@ import jsonschema
 from .config import ALLOWED_AUDIO_ENGINE, STUDIO_HOSTS
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "lesson_contract.v1.schema.json"
+N3_ALLOWED_REGISTERS = ("【硬い表現】", "【話し言葉】", "【書き・話し両方】")
 
 
 def load_schema() -> dict[str, Any]:
@@ -21,6 +22,23 @@ def validate_lesson_contract(contract: dict[str, Any]) -> None:
     jsonschema.validate(instance=contract, schema=schema)
     if contract.get("audio_manifest", {}).get("engine") != ALLOWED_AUDIO_ENGINE:
         raise ValueError(f"audio_manifest.engine must be '{ALLOWED_AUDIO_ENGINE}'")
+    # N3 extension (optional): register labels are validated by the schema enum + if/then;
+    # kb_refs must not reference the same (slot_type, kb_id) twice.
+    level = contract.get("jlpt_level")
+    for index, point in enumerate(contract.get("grammar_points", [])):
+        register = point.get("register")
+        if register is not None and register not in N3_ALLOWED_REGISTERS:
+            raise ValueError(
+                f"grammar_points[{index}].register must be one of {', '.join(N3_ALLOWED_REGISTERS)}"
+            )
+        if level == "N3" and register is None:
+            raise ValueError(f"grammar_points[{index}].register is required for N3 lessons")
+    seen_refs: set[tuple[str, str]] = set()
+    for index, ref in enumerate(contract.get("kb_refs") or []):
+        key = (str(ref.get("slot_type", "")), str(ref.get("kb_id", "")))
+        if key in seen_refs:
+            raise ValueError(f"kb_refs[{index}]: duplicate kb_ref {key[0]}:{key[1]}")
+        seen_refs.add(key)
 
 
 def export_lesson_contract(contract: dict[str, Any], out_path: str | Path) -> Path:

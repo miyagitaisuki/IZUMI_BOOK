@@ -1,0 +1,413 @@
+{
+  "schema_version": "1.0.0",
+  "brand": "IZUMI BOOK",
+  "booklet_no": 13,
+  "lesson_no": 1,
+  "jlpt_level": "N3",
+  "title_jp": "忘{わす}れないうちに、始{はじ}めよう",
+  "title_vn": "Bắt đầu ngay khi còn nhớ",
+  "can_do_goals": [
+    "Có thể đọc thông báo ngắn và xác định đúng thời hạn cần làm việc gì.",
+    "Có thể trao đổi với bạn học để nhắc nhau lịch trả sách ở thư viện.",
+    "Có thể dùng mẫu 〜うちに để nói việc cần làm trước khi trạng thái thay đổi.",
+    "Có thể viết một ghi chú ngắn nhắc việc bằng tiếng Nhật."
+  ],
+  "characters": [
+    {
+      "id": "NV-01",
+      "name": "いずみ先生",
+      "voice_profile": "Nữ, điềm đạm, chậm rãi (AivisSpeech)",
+      "studio_host_bridge": "Izumi"
+    },
+    {
+      "id": "NV-02",
+      "name": "はな",
+      "voice_profile": "Nữ trẻ, hiền hậu, dễ thương (AivisSpeech)",
+      "studio_host_bridge": "Hana"
+    },
+    {
+      "id": "NV-03",
+      "name": "ふみ",
+      "voice_profile": "Nữ, trầm tính, chú đáo (AivisSpeech)",
+      "studio_host_bridge": "Fumi"
+    },
+    {
+      "id": "NV-04",
+      "name": "なぎ先生",
+      "voice_profile": "Nam, lạc quan, yêu đời (AivisSpeech)",
+      "studio_host_bridge": "Nagi"
+    }
+  ],
+  "dialogues": [
+    {
+      "scene_id": "13-01",
+      "title": "Hội thoại ở thư viện",
+      "audio_track": "13-01",
+      "lines": [
+        {
+          "speaker": "はな",
+          "text_ruby": "先輩{せんぱい}、図書館{としょかん}の本{ほん}を返{かえ}すのを忘{わす}れないうちに、行{い}きましょう。"
+        },
+        {
+          "speaker": "ふみ",
+          "text_ruby": "そうだね。忘{わす}れないうちに、メモを書{か}いておくよ。"
+        },
+        {
+          "speaker": "いずみ先生",
+          "text_ruby": "大事{だいじ}なことは、忘{わす}れないうちにメモをするとよいですよ。"
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "group": "Danh từ",
+      "word_ruby": "図書館{としょかん}",
+      "meaning": "thư viện",
+      "note": "図書館{としょかん}に行{い}く"
+    },
+    {
+      "group": "Danh từ",
+      "word_ruby": "本{ほん}",
+      "meaning": "sách",
+      "note": "本{ほん}を借{か}りる"
+    },
+    {
+      "group": "Danh từ",
+      "word_ruby": "メモ",
+      "meaning": "ghi chú",
+      "note": "メモを取{と}る"
+    },
+    {
+      "group": "Động từ",
+      "word_ruby": "忘{わす}れる",
+      "meaning": "quên",
+      "note": "約束{やくそく}を忘{わす}れる"
+    },
+    {
+      "group": "Tính từ",
+      "word_ruby": "大事{だいじ}",
+      "meaning": "quan trọng",
+      "note": "大事{だいじ}なこと"
+    }
+  ],
+  "grammar_points": [
+    {
+      "title": "1.　〜うちに",
+      "pattern": "〜うちに",
+      "register": "【書き・話し両方】",
+      "explanation": "Diễn tả việc làm gấp trước khi một trạng thái thay đổi.",
+      "examples": [
+        "忘{わす}れないうちに、本{ほん}を返{かえ}してください。",
+        "明{あか}るいうちに、家{いえ}へ帰{かえ}りましょう。"
+      ],
+      "notes": [
+        "Dùng với thời gian hoặc trạng thái sẽ thay đổi."
+      ]
+    },
+    {
+      "title": "2.　〜ものではない",
+      "pattern": "〜ものではない",
+      "register": "【硬い表現】",
+      "explanation": "Khuyên không nên làm gì đó ở giọng trang trọng.",
+      "examples": [
+        "人{ひと}の悪口{わるぐち}を言{い}うものではない。",
+        "図書館{としょかん}で大{おお}きな声{こえ}を出{だ}すものではない。"
+      ],
+      "notes": [
+        "Trang trọng hơn cách nói 〜ないほうがいい."
+      ]
+    },
+    {
+      "title": "3.　〜って",
+      "pattern": "〜って",
+      "register": "【話し言葉】",
+      "explanation": "Dùng trong hội thoại để nhắc lại điều đã nghe.",
+      "examples": [
+        "先輩{せんぱい}は来週{らいしゅう}休{やす}みだって。",
+        "図書館{としょかん}は明日{あした}開{あ}かないって。"
+      ],
+      "notes": [
+        "Chỉ dùng trong văn nói."
+      ]
+    }
+  ],
+  "kanji": [
+    {
+      "char": "忘",
+      "meaning": "VONG (quên)",
+      "on": "ボウ",
+      "kun": "わす（れる）",
+      "compounds": [
+        [
+          "忘{わす}れる",
+          "わすれる",
+          "quên"
+        ],
+        [
+          "忘{わす}れ物{もの}",
+          "わすれもの",
+          "đồ để quên"
+        ]
+      ]
+    },
+    {
+      "char": "返",
+      "meaning": "PHẢN (trả lại)",
+      "on": "ヘン",
+      "kun": "かえ（す）",
+      "compounds": [
+        [
+          "返{かえ}す",
+          "かえす",
+          "trả lại"
+        ],
+        [
+          "返事{へんじ}",
+          "へんじ",
+          "trả lời"
+        ]
+      ]
+    },
+    {
+      "char": "図",
+      "meaning": "ĐỒ (hình vẽ, thư viện)",
+      "on": "ズ・ト",
+      "kun": "はか（る）",
+      "compounds": [
+        [
+          "図書館{としょかん}",
+          "としょかん",
+          "thư viện"
+        ],
+        [
+          "図{ず}",
+          "ず",
+          "hình vẽ"
+        ]
+      ]
+    },
+    {
+      "char": "書",
+      "meaning": "THƯ (viết, sách)",
+      "on": "ショ",
+      "kun": "か（く）",
+      "compounds": [
+        [
+          "書{か}く",
+          "かく",
+          "viết"
+        ],
+        [
+          "教科書{きょうかしょ}",
+          "きょうかしょ",
+          "sách giáo khoa"
+        ]
+      ]
+    },
+    {
+      "char": "館",
+      "meaning": "QUÁN (nhà, tòa)",
+      "on": "カン",
+      "kun": "",
+      "compounds": [
+        [
+          "図書館{としょかん}",
+          "としょかん",
+          "thư viện"
+        ],
+        [
+          "会館{かいかん}",
+          "かいかん",
+          "hội quán"
+        ]
+      ]
+    },
+    {
+      "char": "集",
+      "meaning": "TẬP (tập hợp)",
+      "on": "シュウ",
+      "kun": "あつ（まる）",
+      "compounds": [
+        [
+          "集{あつ}める",
+          "あつめる",
+          "thu thập"
+        ],
+        [
+          "集合{しゅうごう}",
+          "しゅうごう",
+          "tập hợp"
+        ]
+      ]
+    }
+  ],
+  "reading": {
+    "title": "メモの習慣{しゅうかん}",
+    "passage_ruby": "私{わたし}は忘{わす}れないうちに、やることをメモに書{か}きます。メモを見{み}ると、次{つぎ}に何{なに}をするかすぐにわかります。",
+    "questions": [
+      "この人{ひと}はやることをどこに書{か}きますか。"
+    ],
+    "question_items": [
+      {
+        "question": "この人{ひと}はやることをどこに書{か}きますか。",
+        "answer": "メモに書{か}きます。",
+        "answer_lines": 1
+      }
+    ]
+  },
+  "exercises": [
+    {
+      "section": 5,
+      "level": 1,
+      "code": "B",
+      "group": "Luyện tập đoạn văn",
+      "prompt": "Chọn đáp án đúng để điền vào chỗ trống.",
+      "items": [
+        {
+          "question": "忘{わす}れない（　）に、本{ほん}を返{かえ}してください。①うちに　②あいだに",
+          "answer": "①",
+          "answer_lines": 1,
+          "explanation": "〜うちに diễn tả việc làm trước khi trạng thái thay đổi."
+        }
+      ]
+    }
+  ],
+  "audio_manifest": {
+    "engine": "aivis",
+    "tracks": [
+      {
+        "track_id": "13-01",
+        "title": "Hội thoại và văn bản ngữ cảnh"
+      }
+    ]
+  },
+  "illustration_cues": [
+    {
+      "code": "13-01",
+      "ratio": "4:3",
+      "description": "Tranh mở bài: tan học ở Đại học IMEJI, はな và ふみ đứng trước bảng thông báo.",
+      "alt_text": "Hai sinh viên đứng trước bảng thông báo trong khuôn viên trường đại học.",
+      "placement": "opening",
+      "language": "ja"
+    },
+    {
+      "code": "H-13.1",
+      "ratio": "1:1",
+      "description": "Tranh văn hóa: một người ghi chú vào sổ tay trên bàn học.",
+      "alt_text": "Một người đang ghi chú vào sổ tay trên bàn học.",
+      "placement": "culture",
+      "language": "ja"
+    }
+  ],
+  "qbank_scope": {
+    "vocab_items": [
+      "図書館",
+      "本",
+      "メモ",
+      "忘れる",
+      "大事"
+    ],
+    "grammar_points": [
+      "〜うちに",
+      "〜ものではない",
+      "〜って"
+    ],
+    "kanji_list": [
+      "忘",
+      "返",
+      "図",
+      "書",
+      "館",
+      "集"
+    ]
+  },
+  "kb_refs": [
+    {
+      "slot_type": "kanji",
+      "kb_id": "KNJ-0398"
+    },
+    {
+      "slot_type": "kanji",
+      "kb_id": "KNJ-0484"
+    },
+    {
+      "slot_type": "grammar",
+      "kb_id": "GRM-0002"
+    },
+    {
+      "slot_type": "vocab",
+      "kb_id": "VOC-00004"
+    }
+  ],
+  "expression_notes": [
+    "Ghi nhớ: 〜うちに thường đi với động từ phủ định như 忘{わす}れない."
+  ],
+  "culture_note": {
+    "title": "Thói quen ghi chú để không quên",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Ở Nhật Bản, nhiều người ghi chú ngay khi nhận thông tin quan trọng để không quên việc cần làm."
+      },
+      {
+        "type": "illustration",
+        "code": "H-13.1"
+      }
+    ]
+  },
+  "n3": {
+    "context_text": [
+      "【お知{し}らせ】来週{らいしゅう}から図書館{としょかん}の工事{こうじ}が始{はじ}まります。",
+      "忘{わす}れないうちに、必要{ひつよう}な本{ほん}を借{かり}りてください。"
+    ],
+    "onomatopoeia": [
+      [
+        "うっかり",
+        "lỡ quên"
+      ],
+      [
+        "さっさと",
+        "nhanh chóng"
+      ]
+    ],
+    "contrast_rows": [
+      {
+        "pattern_pair": "〜うちに / 〜あいだに",
+        "correct_example": "忘{わす}れないうちに予約{よやく}する。",
+        "wrong_example": "忘{わす}れないあいだに予約{よやく}する。",
+        "explanation": "〜うちに nhấn mạnh việc làm trước khi trạng thái thay đổi."
+      }
+    ],
+    "star_drills": [
+      "1. 忘{わす}れない（　）に、本{ほん}を返{かえ}してください。　①うちに　②あいだに"
+    ],
+    "passage_drills": [
+      "次{つぎ}の文{ぶん}を読{よ}んで、答{こた}えを選{えら}んでください。\n図書館{としょかん}は来週{らいしゅう}から工事{こうじ}です。忘{わす}れないうちに本{ほん}を借{かり}りてください。\n（１）いつまでに本{ほん}を借{かり}ますか。"
+    ],
+    "homophones": [
+      [
+        "校正{こうせい}",
+        "こうせい",
+        "hiệu đính"
+      ],
+      [
+        "構成{こうせい}",
+        "こうせい",
+        "cấu thành"
+      ],
+      [
+        "公正{こうせい}",
+        "こうせい",
+        "công bằng"
+      ]
+    ],
+    "reading_strategy": [
+      "Chú ý các từ chỉ thời gian như 来週{らいしゅう} và 今日{きょう} để xác định hạn hành động."
+    ],
+    "info_search_prompt": "Đọc thông báo và ghi lại thời hạn cần trả sách.",
+    "discussion_prompts": [
+      "Bạn thường ghi chú thế nào để không quên việc cần làm?"
+    ]
+  }
+}
