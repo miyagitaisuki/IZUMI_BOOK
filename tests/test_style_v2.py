@@ -374,9 +374,11 @@ def test_example_spot_unified_solo_and_duo_native_ruby(tmp_path):
     assert 'prst="wedgeEllipseCallout"' in right_xml
     assert 'fmla="val 68000"' in left_xml
     assert 'fmla="val 68000"' in right_xml
-    # Hana: viền cam (F26D21); Nagi: viền vàng (EAB308)
+    # Hana: viền cam (F26D21); Nagi: viền vàng (EAB308); không hiện tên nhân vật trong bong bóng
     assert 'val="F26D21"' in left_xml
     assert 'val="EAB308"' in right_xml
+    assert "はな：" not in left_xml
+    assert "なぎ：" not in right_xml
     assert "w:ruby" in left_xml
     assert "w:cantSplit" in t_duo.rows[0]._tr.xml
     assert "w:cantSplit" in t_duo.rows[1]._tr.xml
@@ -440,6 +442,8 @@ def test_grammar_example_numbering_and_dialogue_overlay(tmp_path):
     xml = p._p.xml
     assert xml.count('prst="wedgeEllipseCallout"') == 2
     assert 'w:highlight w:val="yellow"' in xml
+    assert "ふみ：" not in xml
+    assert "はな：" not in xml
     assert "w:ruby" in xml
 
 
