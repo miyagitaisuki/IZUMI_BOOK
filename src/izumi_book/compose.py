@@ -876,8 +876,6 @@ def _add_overlay_callout(
     p.paragraph_format.space_before = Pt(0)
     p.paragraph_format.space_after = Pt(0)
     p.paragraph_format.line_spacing = 1.0
-    if speaker:
-        gb.add_text(p, f"{speaker}：", size=7.5, bold=True, color=dark_hex, check=False)
     _add_highlighted_text(p, bubble["text"], bubble.get("highlight"), size=7.5, check=True)
     host_p.add_run()._r.append(drawing_el)
 
@@ -1010,8 +1008,7 @@ def _add_oval_callout(
     EMU = 360000
     speaker = (turn.get("speaker") or "").strip()
     extra_texts = list(turn.get("extra_texts") or [])
-    lead = f"{speaker}：" if speaker else ""
-    raw_units = _measure(lead + turn["text"])
+    raw_units = _measure(turn["text"])
     for ex in extra_texts:
         raw_units = max(raw_units, _measure(ex))
 
@@ -1104,8 +1101,6 @@ def _add_oval_callout(
         return p
 
     p0 = _new_txbx_para(0.0)
-    if speaker:
-        gb.add_text(p0, lead, size=font_pt, bold=True, color=dark_hex, check=False)
     gb.add_text(p0, turn["text"], size=font_pt, check=True)
     for extra in extra_texts:
         pe = _new_txbx_para(1.5)
