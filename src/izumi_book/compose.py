@@ -298,7 +298,7 @@ def _render_banner(doc, block):
             gb.add_text(p, text, size=18, bold=True, color="FFFFFF", check=False, vn_font=FONT_VN_SEMIBOLD)
 
 
-def _render_audio(doc, block):
+def _render_audio(doc, block, base_dir: Path | None = None):
     info, qr = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_AUDIO)
     a, b = t.cell(0, 0), t.cell(0, 1)
@@ -316,10 +316,27 @@ def _render_audio(doc, block):
         )
         if i == 0:
             gb.icon_run(p, "listen", height_mm=3.8, leading_space=True, trailing_space=False)
-    _fill_cell(b, qr, "GT_Placeholder", style="GT_Placeholder")
+    qr_src = block.get("qr_img") or qr.get("img")
+    if not qr_src:
+        for blk in _cell_paras(qr):
+            if blk.get("img"):
+                qr_src = blk["img"]
+                break
+    qr_path = (base_dir / qr_src) if (qr_src and base_dir is not None) else None
+    if qr_path is not None and qr_path.exists():
+        gb._clear(b)
+        p_qr = gb.para(b, "GT_Placeholder")
+        p_qr.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_qr.paragraph_format.space_before = Pt(2)
+        p_qr.paragraph_format.space_after = Pt(2)
+        pic = p_qr.add_run().add_picture(str(qr_path), width=Cm(2.35))
+        pic._inline.docPr.set("descr", block.get("qr_alt") or "Mã QR mở thư mục nghe Audio")
+        gb.shade(b, "FFFFFF")
+    else:
+        _fill_cell(b, qr, "GT_Placeholder", style="GT_Placeholder")
+        gb.shade(b, PLACEHOLDER_FILL)
     gb.cell_borders(a, top=edge, bottom=edge, left=(18, BLUE))
     gb.cell_borders(b, top=edge, bottom=edge, right=edge)
-    gb.shade(b, PLACEHOLDER_FILL)
     for c in (a, b):
         gb.cell_margins(c, 60, 60, 120, 120)
         _valign(c)
@@ -462,7 +479,7 @@ def _render_kanji(doc, block):
     _min_height(t.rows[0], KANJI_ROW_CM)
 
 
-def _render_culture(doc, block):
+def _render_culture(doc, block, base_dir: Path | None = None):
     body, pic = block["rows"][0]
     t = _new_table(doc, 1, COLUMNS_CULTURE)
     a, b = t.cell(0, 0), t.cell(0, 1)
@@ -470,9 +487,22 @@ def _render_culture(doc, block):
     body_paras = _cell_paras(body)
     if written and body_paras and body_paras[0].get("style") == "GT_SubHead":
         gb.icon_run(written[0], "culture", height_mm=4.0, leading_space=True, trailing_space=False)
-    _fill_cell(b, pic, "GT_Placeholder", style="GT_Placeholder")
+    pic_src = block.get("pic_img") or pic.get("img")
+    pic_path = (base_dir / pic_src) if (pic_src and base_dir is not None) else None
+    if pic_path is not None and pic_path.exists():
+        gb._clear(b)
+        p_img = gb.para(b, "GT_Placeholder")
+        p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_img.paragraph_format.space_before = Pt(2)
+        p_img.paragraph_format.space_after = Pt(2)
+        w_cm = min(float(block.get("pic_w_cm") or (COLUMNS_CULTURE[1] - 0.55)), COLUMNS_CULTURE[1] - 0.4)
+        im = p_img.add_run().add_picture(str(pic_path), width=Cm(w_cm))
+        im._inline.docPr.set("descr", block.get("pic_alt") or "Minh họa văn hóa Nhật Bản")
+        gb.shade(b, "FFFFFF")
+    else:
+        _fill_cell(b, pic, "GT_Placeholder", style="GT_Placeholder")
+        gb.shade(b, PLACEHOLDER_FILL)
     gb.shade(a, AMBER_WASH)
-    gb.shade(b, PLACEHOLDER_FILL)
     gb.cell_borders(a, left=(24, AMBER_ACCENT), top=(4, HAIRLINE), bottom=(4, HAIRLINE))
     gb.cell_borders(b, top=(4, HAIRLINE), bottom=(4, HAIRLINE), right=(4, HAIRLINE))
     gb.cell_margins(a, 100, 100, 150, 140)
@@ -630,12 +660,12 @@ def _render_data(doc, block):
             cur += span
 
 
-def render_table(doc, block: dict) -> str:
+def render_table(doc, block: dict, base_dir: Path | None = None) -> str:
     kind = classify_table(block)
     if kind == "banner":
         _render_banner(doc, block)
     elif kind == "audio":
-        _render_audio(doc, block)
+        _render_audio(doc, block, base_dir=base_dir)
     elif kind in ("pattern", "note", "reading", "culture_box"):
         _render_box(doc, block, "culture" if kind == "culture_box" else kind)
     elif kind == "placeholder":
@@ -643,7 +673,7 @@ def render_table(doc, block: dict) -> str:
     elif kind == "kanji":
         _render_kanji(doc, block)
     elif kind == "culture":
-        _render_culture(doc, block)
+        _render_culture(doc, block, base_dir=base_dir)
     elif kind == "heading":
         for blk in _cell_paras(block["rows"][0][0]):
             render_paragraph(doc, blk)
@@ -1342,7 +1372,7 @@ def compose_blocks(
                 open_section(f"第{m.group(1)}課　{title}" if m else title, int(m.group(1)) if m else None)
                 in_lesson = after_banner = True
                 grammar_ex_no = 0
-            render_table(doc, blk)
+            render_table(doc, blk, base_dir=base_dir)
         elif blk["text"].strip():
             is_title = blk["style"] == "GT_LessonTitle"
             if blk["style"] == "GT_Section":
