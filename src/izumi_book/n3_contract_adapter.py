@@ -32,12 +32,12 @@ CHARACTER_CAST: dict[str, dict[str, str]] = {
     },
     "ふみ": {
         "id": "NV-03",
-        "voice_profile": "Nữ, trầm tính, chu đáo (AivisSpeech)",
+        "voice_profile": "Nam, trầm tính, chu đáo (AivisSpeech)",
         "studio_host_bridge": "Fumi",
     },
     "なぎ先生": {
         "id": "NV-04",
-        "voice_profile": "Nam, lạc quan, yêu đời (AivisSpeech)",
+        "voice_profile": "Nữ, lạc quan, yêu đời (AivisSpeech)",
         "studio_host_bridge": "Nagi",
     },
 }
